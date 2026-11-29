@@ -18,6 +18,7 @@ import "./discord/index.js";
 import { v4 } from "uuid";
 
 import dotenv from "dotenv";
+import {requestTrace} from './Utils/syndicateRequestTrace.js';
 dotenv.config();
 
 // Syndicate: one unexpected error (a bad request, an XMPP message, a timer) used to stop the whole backend,
@@ -64,6 +65,8 @@ global.exchangeCodes = [];
 const app = express();
 // Direct play: requests from the internet need the host's join key (see Utils/syndicateDirect.js).
 app.use(directGuard);
+// Diagnostic: what Seasons 4 and 5 ask for and get (Runtime/Server/request-trace.log, syndicateRequestTrace.js).
+app.use(requestTrace);
 app.disable("x-powered-by");
 app.set("etag", false);
 const PORT = process.env.PORT;
