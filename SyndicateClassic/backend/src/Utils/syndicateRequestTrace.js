@@ -39,7 +39,8 @@ export function requestTrace(req, res, next) {
       const m = req.path.match(/\/profile\/[^/]+\/(client|public)\/([A-Za-z]+)/);
       if (m) {
         const profileId = String(req.query.profileId || 'none');
-        dump(build, `${m[2]}-${profileId}`, body);
+        const account = String(req.path.match(/\/profile\/([0-9a-f]{8})/i)?.[1] || 'account');
+        dump(build, `${account}-${m[2]}-${profileId}`, body);
         const items = {};
         for (const r of [body, ...(body?.multiUpdate || [])]) for (const c of r?.profileChanges || []) for (const i of Object.values(c?.profile?.items || {})) {
           const type = String(i?.templateId || '?').split(':')[0];
