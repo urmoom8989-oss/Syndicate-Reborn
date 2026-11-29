@@ -3,6 +3,7 @@ import {syncChapter2Tier,grantMissingPassCosmetics} from '../Utils/syndicateProg
 import {grantOwnedBundlePieces} from '../Utils/syndicateShopRotation.js';
 import {purchaseSeason1Item} from '../Utils/syndicateSeason1Purchase.js';
 import {ownedSnapshot,addedLoot,addRewardGift,grantMissingSetPieces,SET_PIECE_FIX_VERSION,TILTED_SENDER_ID} from '../Utils/syndicatePurchaseGift.js';
+import {dropUnshowableGifts,isSyndicateGift} from '../Utils/syndicateGiftFilter.js';
 import {purchaseSeason2Item} from '../Utils/syndicateSeason2Purchase.js';
 import {applyProgression} from '../Utils/syndicateProgressionCore.js';
 import {season2PassOffer,season2TierOffer,purchaseSeason2} from '../Utils/syndicateSeason2Pass.js';
@@ -71,6 +72,25 @@ app.use('/fortnite/api/game/v2/profile/:accountId', (req,res,next)=>{
    return doc?.profiles?.profile0;
   },legacyBuild).then(send,next);
   return res;
+ };
+ next();
+});
+// Syndicate reward pop-ups (gift boxes) whose items this game does not have are left out of the common_core it gets
+// (syndicateGiftFilter.js): the game could not show them, and its login stopped on an empty "Text Block" screen.
+app.use('/fortnite/api/game/v2/profile/:accountId', (req,res,next)=>{
+ const send=res.json.bind(res);
+ res.json=(body)=>{
+  try{
+   let season=0;
+   for(const r of [body,...(body?.multiUpdate||[])])if(r?.profileId==='common_core'||r?.profileId==='profile0')for(const c of r.profileChanges||[]){
+    if(c.changeType!=='fullProfileUpdate'||!c.profile?.items||!Object.values(c.profile.items).some(isSyndicateGift))continue;
+    if(!season)season=Number(Utils.GetVersion(req).season)||0;
+    const copy={...c.profile,items:{...c.profile.items}};
+    const dropped=dropUnshowableGifts(copy,season);
+    if(dropped){c.profile=copy;console.log(`[Syndicate] ${dropped} reward pop-up(s) left out for Season ${season}: its game does not have their items.`);}
+   }
+  }catch(error){console.warn('[Syndicate] reward pop-up check skipped:',error.message);}
+  return send(body);
  };
  next();
 });
