@@ -1115,6 +1115,198 @@ namespace {
         fclose(Out);
         Log(("widgets: " + std::to_string(Shown) + " user widgets shown, written to widgets.log (Ctrl+Shift+F7)").c_str());
     }
+
+    // ---- The lobby's game mode screen, as this season builds it (Ctrl+Shift+F7, read-only) --------------------------
+    // Writes %LOCALAPPDATA%\ProjectTilted\lobby-modes.txt next to widgets.log, for finding why the launcher's tile rows
+    // and pictures do not show on Seasons 4 and 5, whose mode screens are older than Season X's:
+    //   A. the game instance's playlist lists as the game holds them after the backend's DefaultGame.ini
+    //      (FrontEndPlaylistData / PlaylistOverrides), every field with its value;
+    //   B. the playlist, matchmaking and content page types this build has, with their fields;
+    //   C. the mode screen's widgets that exist now (open the game mode screen first) and what each one holds;
+    //   D. live content page objects (the backend's playlistinformation) and the loaded playlists' display fields.
+    // Nothing is called or changed: it only reads the game's own reflection data and values. Builds from 12.10 on
+    // keep their fields elsewhere (FField) and only get the header.
+    bool LmRead(const void* At, void* Out, size_t Size) { __try { memcpy(Out, At, Size); return true; } __except (1) { return false; } }
+    uint32 LmU32(const void* At) { uint32 V = 0; LmRead(At, &V, 4); return V; }
+    const UObject* LmPtr(const void* At) { const UObject* V = nullptr; LmRead(At, &V, 8); return V; }
+    // A property's own data (ArrayProperty.Inner, StructProperty.Struct, BoolProperty's byte and mask, ByteProperty.Enum,
+    // EnumProperty's underlying property then Enum) starts right after UProperty: Offset_Internal + 0x2C (0x70 on 4.20).
+    uint32 LmTail() { return Offsets::Offset_Internal + 0x2C; }
+    FILE* LmOut = nullptr;
+    int LmLines = 0;
+    void LmLine(const char* Fmt, ...) {
+        if (!LmOut || ++LmLines > 60000) return;
+        va_list A; va_start(A, Fmt); vfprintf(LmOut, Fmt, A); va_end(A); fputc('\n', LmOut);
+    }
+    std::string LmName(const UObject* O) { return O ? std::string(O->Name.ToString().c_str()) : std::string("none"); }
+    bool LmHas(const std::string& S, const char* const* Keys) {
+        std::string L = S; for (auto& C : L) C = char(tolower((unsigned char)C));
+        for (; *Keys; ++Keys) { std::string K = *Keys; for (auto& C : K) C = char(tolower((unsigned char)C)); if (L.find(K) != std::string::npos) return true; }
+        return false;
+    }
+    bool LmIsProperty(const UObject* F) { const std::string T = UiClassName(F); return T.size() > 8 && T.compare(T.size() - 8, 8, "Property") == 0; }
+    std::string LmFString(const uint8* At) {
+        const wchar_t* Data = nullptr; int32 Num = 0;
+        if (!LmRead(At, &Data, 8) || !LmRead(At + 8, &Num, 4) || !Data || Num <= 0) return "\"\"";
+        if (Num > 300) Num = 300;
+        std::wstring W(size_t(Num), L'\0');
+        if (!LmRead(Data, W.data(), size_t(Num) * 2)) return "?";
+        std::string S = "\""; for (wchar_t C : W) { if (!C) break; S += (C < 128 ? char(C) : '?'); } return S + "\"";
+    }
+    std::string LmFName(const uint8* At) { alignas(8) uint8 Raw[8]{}; if (!LmRead(At, Raw, 8)) return "?"; return ((const FName*)Raw)->ToString().c_str(); }
+    std::string LmObjectText(const UObject* O) { return O ? UiClassName(O) + " " + UiPath(O) : std::string("null"); }
+    void LmFields(const UStruct* S, const uint8* Base, int Depth, const std::string& Indent, const char* const* Only, bool Supers);
+    // One field: its name, type, offset and (with Base) its value. Structs and arrays of structs open up to Depth.
+    void LmField(const UField* F, const uint8* Base, int Depth, const std::string& Indent) {
+        const std::string Name = LmName((const UObject*)F), Type = UiClassName((const UObject*)F);
+        const uint32 Off = LmU32((const uint8*)F + Offsets::Offset_Internal);
+        const uint32 Size = LmU32((const uint8*)F + Offsets::ElementSize);
+        const UObject* Extra = LmPtr((const uint8*)F + LmTail());
+        std::string Note;
+        if (Type == "StructProperty" || Type == "ByteProperty" || Type == "ObjectProperty" || Type == "SoftObjectProperty" || Type == "ClassProperty" || Type == "WeakObjectProperty")
+            Note = Extra ? " <" + LmName(Extra) + ">" : "";
+        if (Type == "ArrayProperty" && Extra && LmIsProperty(Extra)) {
+            const UObject* In = LmPtr((const uint8*)Extra + LmTail());
+            Note = " <" + UiClassName(Extra) + (In ? " " + LmName(In) : std::string()) + ">";
+        }
+        if (Type == "EnumProperty") { const UObject* E = LmPtr((const uint8*)F + LmTail() + 8); Note = E ? " <" + LmName(E) + ">" : ""; }
+        if (Type == "Function") return;
+        if (!Base) { LmLine("%s%s %s%s off=0x%X size=0x%X", Indent.c_str(), Name.c_str(), Type.c_str(), Note.c_str(), Off, Size); return; }
+        const uint8* At = Base + Off;
+        std::string Value = "(" + Type + ")";
+        if (Type == "BoolProperty") { uint8 ByteOff = 0, Mask = 0, V = 0; LmRead((const uint8*)F + LmTail() + 1, &ByteOff, 1); LmRead((const uint8*)F + LmTail() + 2, &Mask, 1); LmRead(At + ByteOff, &V, 1); Value = (V & Mask) ? "true" : "false"; }
+        else if (Type == "IntProperty" || Type == "UInt32Property") { int32 V = 0; LmRead(At, &V, 4); Value = std::to_string(V); }
+        else if (Type == "FloatProperty") { float V = 0; LmRead(At, &V, 4); char B[48]; snprintf(B, sizeof(B), "%g", double(V)); Value = B; }
+        else if (Type == "ByteProperty") { uint8 V = 0; LmRead(At, &V, 1); Value = std::to_string(V) + (Extra ? " " + StoreEnumName((const UEnum*)Extra, V) : std::string()); }
+        else if (Type == "EnumProperty") { uint8 V = 0; LmRead(At, &V, 1); const UObject* E = LmPtr((const uint8*)F + LmTail() + 8); Value = std::to_string(V) + (E ? " " + StoreEnumName((const UEnum*)E, V) : std::string()); }
+        else if (Type == "NameProperty") Value = LmFName(At);
+        else if (Type == "StrProperty") Value = LmFString(At);
+        else if (Type == "ObjectProperty" || Type == "ClassProperty") Value = LmObjectText(LmPtr(At));
+        else if (Type == "SoftObjectProperty" || Type == "SoftClassProperty") Value = "soft " + LmFName(At + 0x10) + " " + LmFString(At + 0x18);
+        LmLine("%s%s = %s   [%s%s off=0x%X]", Indent.c_str(), Name.c_str(), Value.c_str(), Type.c_str(), Note.c_str(), Off);
+        if (Depth <= 0) return;
+        if (Type == "StructProperty" && Extra) LmFields((const UStruct*)Extra, At, Depth - 1, Indent + "    ", nullptr, true);
+        if (Type == "ArrayProperty" && Extra && LmIsProperty(Extra)) {
+            const uint8* Data = (const uint8*)LmPtr(At); int32 Num = 0; LmRead(At + 8, &Num, 4);
+            const uint32 Stride = LmU32((const uint8*)Extra + Offsets::ElementSize);
+            const std::string InType = UiClassName(Extra);
+            if (Num > 80) Num = 80;
+            for (int32 i = 0; Data && i < Num && Stride && Stride < 0x1000; ++i) {
+                const uint8* Elem = Data + size_t(i) * Stride;
+                if (InType == "StructProperty") {
+                    LmLine("%s  [%d]", Indent.c_str(), i);
+                    if (const UObject* St = LmPtr((const uint8*)Extra + LmTail())) LmFields((const UStruct*)St, Elem, Depth - 1, Indent + "    ", nullptr, true);
+                } else if (InType == "ObjectProperty" || InType == "ClassProperty") LmLine("%s  [%d] %s", Indent.c_str(), i, LmObjectText(LmPtr(Elem)).c_str());
+                else if (InType == "NameProperty") LmLine("%s  [%d] %s", Indent.c_str(), i, LmFName(Elem).c_str());
+                else if (InType == "StrProperty") LmLine("%s  [%d] %s", Indent.c_str(), i, LmFString(Elem).c_str());
+                else { LmLine("%s  (%d %s elements)", Indent.c_str(), Num, InType.c_str()); break; }
+            }
+        }
+    }
+    // A struct's or class's fields (with Supers, its bases' too, nearest first). Only: keep fields whose name has one of these words.
+    void LmFields(const UStruct* S, const uint8* Base, int Depth, const std::string& Indent, const char* const* Only, bool Supers) {
+        int Levels = 0;
+        for (; S && Levels < 24; S = Supers ? StoreSafeSuper(S) : nullptr, ++Levels) {
+            const std::string Sn = LmName((const UObject*)S);
+            if (Sn == "Object") break;
+            int Count = 0;
+            for (const UField* F = StoreSafeChildren(S); F && Count < 1500; F = StoreSafeNext(F), ++Count) {
+                if (!LmIsProperty((const UObject*)F)) continue;
+                if (Only && !LmHas(LmName((const UObject*)F), Only)) continue;
+                LmField(F, Base, Depth, Indent);
+            }
+        }
+    }
+    void LobbyModesWrite() {
+        const auto File = DataFile(L"lobby-modes.txt");
+        if (File.empty() || _wfopen_s(&LmOut, File.c_str(), L"w") != 0 || !LmOut) { LmOut = nullptr; return; }
+        LmLines = 0;
+        auto Engine = UEngine::GetEngine();
+        auto Viewport = Engine ? Engine->GameViewport : nullptr;
+        const UObject* World = Viewport ? (const UObject*)Viewport->World : nullptr;
+        SYSTEMTIME T; GetLocalTime(&T);
+        LmLine("=== %02d:%02d:%02d pid=%lu Fortnite %.2f, world %s: the game mode screen (Ctrl+Shift+F7) ===", T.wHour, T.wMinute, T.wSecond,
+            GetCurrentProcessId(), double(VersionInfo.FortniteVersion), StoreObjectName(World).c_str());
+        if (VersionInfo.FortniteVersion >= 12.10 || !Offsets::Offset_Internal || !Offsets::ElementSize) {
+            LmLine("this build keeps its fields elsewhere (FField); nothing more is read");
+            fclose(LmOut); LmOut = nullptr; return;
+        }
+        static const char* const PlaylistWords[] = { "Playlist", nullptr };
+        auto W = UWorld::GetWorld();
+        const UObject* Instance = W ? (const UObject*)W->OwningGameInstance : nullptr;
+        LmLine("");
+        LmLine("== A. game instance %s: playlist fields and their values ==", LmObjectText(Instance).c_str());
+        if (Instance) LmFields((const UStruct*)StoreSafeClass(Instance), (const uint8*)Instance, 3, "  ", PlaylistWords, true);
+
+        static const char* const TypeWords[] = { "Playlist", "Matchmaking", "Subgame", "ModeSelect", "GameModeTile", "CMS", nullptr };
+        static const char* const WidgetWords[] = { "Playlist", "Matchmaking", "GameMode", "Subgame", "ModeSelect", "Tile", nullptr };
+        static const char* const InfoWords[] = { "PlaylistInfo", "CMS", "Subgame", "ContentPage", nullptr };
+        static const char* const PlaylistFieldWords[] = { "Image", "Category", "Display", "Priority", "Default", "Visible", "Limited",
+            "Tile", "Advert", "Enabled", "Hidden", "Rating", "Front", "UI", "Name", "Icon", "Texture", "Brush", nullptr };
+        const UClass* UserWidget = FindClass("UserWidget");
+        const int N = TUObjectArray::Num();
+        LmLine("");
+        LmLine("== B. playlist, matchmaking and content page types in this build ==");
+        int Types = 0;
+        for (int i = 0; i < N && Types < 250; ++i) {
+            const UObject* Obj = TUObjectArray::GetObjectByIndex(i);
+            const std::string Meta = Obj ? UiClassName(Obj) : std::string();
+            if (Meta != "Class" && Meta != "ScriptStruct" && Meta != "BlueprintGeneratedClass" && Meta != "WidgetBlueprintGeneratedClass") continue;
+            const std::string Name = LmName(Obj);
+            if (!LmHas(Name, TypeWords)) continue;
+            ++Types;
+            const UStruct* Super = StoreSafeSuper((const UStruct*)Obj);
+            LmLine("%s %s : %s", Meta.c_str(), Name.c_str(), Super ? LmName((const UObject*)Super).c_str() : "-");
+            LmFields((const UStruct*)Obj, nullptr, 0, "    ", nullptr, false);
+        }
+        LmLine("");
+        LmLine("== C. mode screen widgets that exist now (class, path, then what each holds) ==");
+        int Widgets = 0;
+        for (int i = 0; UserWidget && i < N && Widgets < 150; ++i) {
+            const UObject* Obj = TUObjectArray::GetObjectByIndex(i);
+            if (!StoreLive(Obj) || !StoreSafeClass(Obj) || !Obj->IsA(UserWidget)) continue;
+            const std::string Cls = UiClassName(Obj);
+            if (!LmHas(Cls, WidgetWords)) continue;
+            ++Widgets;
+            LmLine("%s  %s", Cls.c_str(), UiPath(Obj).c_str());
+            // The widget's own fields down to UserWidget: its child widgets, playlist data and pictures.
+            int Levels = 0;
+            for (const UStruct* S = (const UStruct*)StoreSafeClass(Obj); S && Levels < 8; S = StoreSafeSuper(S), ++Levels) {
+                const std::string Sn = LmName((const UObject*)S);
+                if (Sn == "UserWidget" || Sn == "Widget" || Sn == "Object") break;
+                LmLine("    [%s]", Sn.c_str());
+                LmFields(S, (const uint8*)Obj, 1, "      ", nullptr, false);
+            }
+        }
+        LmLine("");
+        LmLine("== D1. content page objects (playlist information and the like) ==");
+        int Infos = 0;
+        for (int i = 0; i < N && Infos < 40; ++i) {
+            const UObject* Obj = TUObjectArray::GetObjectByIndex(i);
+            if (!StoreLive(Obj) || !StoreSafeClass(Obj) || (UserWidget && Obj->IsA(UserWidget))) continue;
+            const std::string Cls = UiClassName(Obj);
+            if (Cls == "Class" || Cls == "ScriptStruct" || Cls == "Function" || LmIsProperty(Obj) || !LmHas(Cls, InfoWords)) continue;
+            ++Infos;
+            LmLine("%s  %s", Cls.c_str(), UiPath(Obj).c_str());
+            LmFields((const UStruct*)StoreSafeClass(Obj), (const uint8*)Obj, 3, "    ", nullptr, true);
+        }
+        LmLine("");
+        LmLine("== D2. loaded playlists: display fields ==");
+        int Lists = 0;
+        for (int i = 0; i < N && Lists < 60; ++i) {
+            const UObject* Obj = TUObjectArray::GetObjectByIndex(i);
+            if (!Obj || !StoreSafeClass(Obj) || (Obj->ObjectFlags & 0x10)) continue; // not the class default object
+            const std::string Cls = UiClassName(Obj);
+            if (Cls.rfind("FortPlaylist", 0) != 0 || Cls.find("Info") != std::string::npos) continue;
+            ++Lists;
+            LmLine("%s  %s", Cls.c_str(), UiPath(Obj).c_str());
+            LmFields((const UStruct*)StoreSafeClass(Obj), (const uint8*)Obj, 1, "    ", PlaylistFieldWords, true);
+        }
+        LmLine("");
+        LmLine("=== end: %d types, %d widgets, %d content objects, %d playlists ===", Types, Widgets, Infos, Lists);
+        fclose(LmOut); LmOut = nullptr;
+        Log(("lobby modes: written to lobby-modes.txt (" + std::to_string(Widgets) + " mode screen widgets)").c_str());
+    }
     void WidgetKeyTick() {
         static bool Was = false;
         const bool Key = GameHasInput() && (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000) && (GetAsyncKeyState(VK_F7) & 0x8000);
@@ -2745,6 +2937,16 @@ namespace {
         return std::fabs(VersionInfo.FortniteVersion - 10.40) < 0.001 // the launcher loads the 10.40 modules ~30 s after this one
             || GetModuleHandleW(L"SyndicateConsoleRecovery.dll") || GetModuleHandleW(L"console.dll");
     }
+    // The lobby itself, not sign-in: a live AthenaTopBar that was already there at the previous console check (a second
+    // ago). Read-only; its own state, so the STORE tab's check (StoreLobbyTopBar) keeps its own timing.
+    bool ConsoleLobbyUp() {
+        static const UObject* Last = nullptr; static int32 LastIndex = -1; static const UClass* TopBar = nullptr;
+        if (!TopBar) TopBar = FindClass("AthenaTopBar");
+        if (!TopBar) return false;
+        if (Last && TUObjectArray::GetObjectByIndex(LastIndex) == Last && StoreLive(Last) && Last->IsA(TopBar)) return true;
+        Last = StoreFindLiveOf(TopBar); LastIndex = Last ? Last->Index : -1;
+        return false;
+    }
     struct ConsoleKey { FName KeyName; void* Details[2]; }; // FKey: FName + TSharedPtr<FKeyDetails>, 0x18 bytes on every UE4 build
     void ConsoleTick() {
         static int State = 0; // 0 = working, -1 = stopped (logged why)
@@ -2761,6 +2963,11 @@ namespace {
         auto Console = View->ViewportConsole;
         if (!Console) {
             static WorldSettle Settle; if (!WorldSettled(Settle, 3000)) return; // not while a map is still loading
+            // Never during sign-in. Creating the console on the sign-in screen (the lobby map is already loaded there)
+            // stopped Seasons 1 to 9 after sign-in on an empty "Text Block" screen: the game never moved on to the game
+            // mode screen. In the lobby map it waits for the lobby itself (its top bar, which sign-in never has); a
+            // season without that top bar gets its console in the first match instead.
+            if (StoreObjectName(ViewportWorld()).find("Frontend") != std::string::npos && !ConsoleLobbyUp()) return;
             const UClass* Class = Engine->ConsoleClass;
             if (!Class) Class = FindClass("Console");
             if (!Class || !FindLibFunction("GameplayStatics", "SpawnObject")) { State = -1; Log("console: this build has no console class or SpawnObject; console off"); return; }
@@ -2926,7 +3133,9 @@ namespace {
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == StoreTabMessage)
             { static bool Failed = false; if (!Failed) { __try { StoreTabTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("store tab: stopped after an error"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == WidgetMessage)
-            { static bool Failed = false; if (!Failed) { __try { WidgetListWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("widgets: stopped after an error"); } } }
+            { static bool Failed = false; if (!Failed) { __try { WidgetListWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("widgets: stopped after an error"); } }
+              static bool ModesFailed = false;
+              if (!ModesFailed) { __try { LobbyModesWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { ModesFailed = true; if (LmOut) { fclose(LmOut); LmOut = nullptr; } Log("lobby modes: stopped after an error (lobby-modes.txt has what was read before it)"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == StwLobbyMessage)
             { static bool Failed = false; if (!Failed) { __try { StwLobbyTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("stw lobby: stopped after an error"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == ApplyMessage) {
