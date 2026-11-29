@@ -64,10 +64,21 @@ const LTM = {
 // Seasons 4 and 5 do not have every older playlist: Epic took some out and put them back later. The game lists its
 // playlists at startup ("Adding Playlist:" in the game log), and these are missing from those lists (4.5 and 5.10 logs,
 // November 2026). Launcher Services/SeasonModes.cs keeps the same list.
+// Sniper Shootout, Solid Gold, Blitz and Close Encounters are missing too, but they are remade there (STAND_IN below).
 const NOT_IN_FILES = {
- '4.5':['gauntlet','solidgold','blitz','snipers','close'],
- '5.10':['gauntlet','solidgold','blitz','snipers','close','highexplosives','finalfight','groundgame','scoreroyale'],
+ '4.5':['gauntlet'],
+ '5.10':['gauntlet','highexplosives','finalfight','groundgame','scoreroyale'],
 };
+// Remade modes on Seasons 4 and 5: the lobby tile borrows a playlist the season has but Syndicate does not otherwise
+// use (SyndicateClient.dll renames it to the mode), the matchmaker maps that playlist back to the mode
+// (Matchmaker/playlists.cjs keeps the same table), and the match server, started with the mode's own playlist name,
+// finds it is not in the build and runs Solo with the mode's rule (Erbium FortLootPackage.cpp, SyndicateRemade).
+export const STAND_IN = Object.freeze({
+ '4.5':{snipers:'Playlist_HighExplosives_Solo',solidgold:'Playlist_Taxes_Solo',blitz:'Playlist_FlyExplosives_Solo',close:'Playlist_FlyExplosives_Duos'},
+ '5.10':{snipers:'Playlist_Fortnite_B_Solo',solidgold:'Playlist_Comp_Solo',blitz:'Playlist_FlyExplosives_Solo',close:'Playlist_FlyExplosives_Duos'},
+});
+// The playlist a mode's lobby tile uses on this build: its own, or the borrowed one on Seasons 4 and 5.
+export const tilePlaylist = (build,mode) => STAND_IN[build]?.[mode] || MODES[mode]?.playlist || null;
 // Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.
 const PLAYGROUND = new Set(since('4.5'));
 const ORDER = Object.keys(MODES);
@@ -126,7 +137,7 @@ export function modeImage(build,mode,{layouts=savedLayouts()}={}){
  try{return fs.statSync(file).isFile()?file:null;}catch{return null;}
 }
 export function modeImages(build,opts){
- return Object.keys(MODES).filter(m=>MODES[m].playlist).map(m=>({mode:m,playlist:MODES[m].playlist,file:modeImage(build,m,opts)})).filter(x=>x.file);
+ return Object.keys(MODES).filter(m=>MODES[m].playlist).map(m=>({mode:m,playlist:tilePlaylist(build,m),file:modeImage(build,m,opts)})).filter(x=>x.file);
 }
 // The modes turned on for a build, in lobby order. At least one Battle Royale mode always stays on.
 export function enabledModes(build,{builds=saved(),env=process.env}={}){
@@ -184,7 +195,7 @@ export function lobbyTiles(build,{builds=saved(),layouts=savedLayouts(),env=proc
  const fallback=shown.find(m=>enabled.includes(m));
  const def=enabled.includes(wanted)?wanted:fallback;
  const badges=layout.badges&&typeof layout.badges==='object'?layout.badges:{};
- return shown.map(m=>({mode:m,playlist:MODES[m].playlist,enabled:enabled.includes(m),isDefault:m===def,row:rowOf(m),
+ return shown.map(m=>({mode:m,playlist:tilePlaylist(build,m),enabled:enabled.includes(m),isDefault:m===def,row:rowOf(m),
   badge:['new','limited'].includes(lower(badges[m]))?lower(badges[m]):''}));
 }
 export const modeName = mode => ({solo:'Solo',duo:'Duos',squad:'Squads',arenasolo:'Arena',['50v50']:'50v50',playground:'Playground',creative:'Creative',stw:'Save the World',

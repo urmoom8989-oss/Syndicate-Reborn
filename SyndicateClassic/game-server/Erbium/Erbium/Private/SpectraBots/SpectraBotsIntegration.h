@@ -4720,6 +4720,7 @@ namespace SpectraBots
             if(!Gun || !AFortInventory::GetStats(Gun) || AFortInventory::GetStats(Gun)->ClipSize<=0)continue;
             if(VersionInfo.FortniteVersion>=11){if(!SyndicateInChapter2LootPool(Gun))continue;Gun=(decltype(Gun))SyndicateClassicArPumpSwap((UObject*)Gun);} // Chapter 2: only the season's real pool (no vaulted Chapter 1 guns), classic AR/pump switch
             if(SyndicateVaultedThisSeason((const UObject*)Gun))continue; // vaulted this season (Season X: Heavy Shotgun)
+            if(!SyndicateRemadeAllows((const UObject*)Gun))continue; // remade modes on Seasons 4 and 5 (snipers only, ...)
             auto Name=Gun->Name.ToString();
             bool TablePool=LegacyCertBotSeason() || VersionInfo.FortniteVersion==2.5 || NewBotSeason();
             if(!TablePool && !SyndicateSeason4Gun(Name.c_str(),VersionInfo.FortniteVersion))continue;
@@ -4745,6 +4746,7 @@ namespace SpectraBots
             if(!Gun || !AFortInventory::GetStats(Gun) || AFortInventory::GetStats(Gun)->ClipSize<=0 || !Gun->GetAmmoWorldItemDefinition_BP())continue;
             if(VersionInfo.FortniteVersion>=11){if(!SyndicateInChapter2LootPool(Gun))continue;Gun=(decltype(Gun))SyndicateClassicArPumpSwap((UObject*)Gun);} // Chapter 2: only the season's real pool (no vaulted Chapter 1 guns), classic AR/pump switch
             if(SyndicateVaultedThisSeason((const UObject*)Gun))continue; // vaulted this season (Season X: Heavy Shotgun)
+            if(!SyndicateRemadeAllows((const UObject*)Gun))continue; // remade modes on Seasons 4 and 5 (snipers only, ...)
             auto Name=Gun->Name.ToString();
             bool TablePool=LegacyCertBotSeason() || VersionInfo.FortniteVersion==2.5 || NewBotSeason();
             if(!TablePool && !SyndicateSeason4Gun(Name.c_str(),VersionInfo.FortniteVersion))continue;
@@ -4766,6 +4768,7 @@ namespace SpectraBots
         if(!Gun)return false;
         if(VersionInfo.FortniteVersion>=11 && !SyndicateInChapter2LootPool(Gun))return false; // vaulted in Chapter 2
         if(SyndicateVaultedThisSeason((const UObject*)Gun))return false; // vaulted this season (Season X: Heavy Shotgun)
+        if(!SyndicateRemadeAllows((const UObject*)Gun))return false; // remade modes on Seasons 4 and 5 (snipers only, ...)
         if(!LegacyCertBotSeason() && VersionInfo.FortniteVersion!=2.5 && !NewBotSeason())return SyndicateSeason4Gun(Gun->Name.ToString().c_str(),VersionInfo.FortniteVersion);
         // New seasons: judge the gun itself (cheap) instead of requiring it in the loot pool,
         // which is only partly known while loot is still loading.

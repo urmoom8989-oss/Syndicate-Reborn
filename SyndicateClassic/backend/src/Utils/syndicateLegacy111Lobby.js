@@ -1,5 +1,5 @@
 import {clientBuild} from './syndicateBuild.js';
-import {MODES,availableModes,enabledModes,lobbyTiles} from './syndicateSeasonModes.js';
+import {MODES,availableModes,enabledModes,lobbyTiles,tilePlaylist} from './syndicateSeasonModes.js';
 // Launcher Settings > Game modes (syndicateSeasonModes.js): the lobby lists the modes turned on for the build.
 // The Save the World and Creative buttons stay relabelled UNAVAILABLE unless they are turned on.
 const PLAYLIST={solo:'Playlist_DefaultSolo',duo:'Playlist_DefaultDuo',squad:'Playlist_DefaultSquad','50v50':'Playlist_50v50',playground:'Playlist_Playground'};
@@ -70,7 +70,7 @@ export function cloudTextForClient(file,userAgent,hotfixes){
   const modes=enabledModes(build),lines=[];
   for(const m of availableModes(build).filter(m=>MODES[m]?.playlist)){
    const on=modes.includes(m);
-   if(!on||!['solo','duo','squad'].includes(m))lines.push(`+PlaylistOverrides=(PlaylistName=${MODES[m].playlist},bEnabled=${on})`);
+   if(!on||!['solo','duo','squad'].includes(m))lines.push(`+PlaylistOverrides=(PlaylistName=${tilePlaylist(build,m)},bEnabled=${on})`);
   }
   return openButtons(normal,modes).replace('[/Script/FortniteGame.FortGameInstance]','[/Script/FortniteGame.FortGameInstance]\n'+lines.join('\n'));
  }

@@ -77,6 +77,13 @@ bool SyndicateVaultedThisSeason(const UObject* Item);
 UObject* SyndicateBatmanGrapnel(); // Season X Grapnel Gun definition, or nullptr
 // Chapter 2 with Settings > Modded "Chapter 1 AR and pump" on: the Chapter 1 AR/pump of the same rarity, else Item.
 UObject* SyndicateClassicArPumpSwap(UObject* Item);
+// Remade limited-time modes (FortLootPackage.cpp): a mode whose playlist this build does not have runs as Solo with
+// the mode's rule. Set by SyndicatePlaylist() (FortGameMode.cpp) when it falls back to Solo.
+enum class ESyndicateRemade : uint8_t { None, Snipers, SolidGold, Close, Blitz };
+extern ESyndicateRemade SyndicateRemade;
+void SyndicateSetRemadeFromPlaylist(const wchar_t* Playlist);
+UObject* SyndicateRemadeSwap(UObject* Item); // the weapon a loot roll gives under the remade mode's rule, else Item
+bool SyndicateRemadeAllows(const UObject* Gun); // whether a bot may use the gun under the remade mode's rule
 
 template <typename T>
 static T* PickWeighted(TArray<T*>& Map, float (*RandFunc)(float), bool bCheckZero = true)

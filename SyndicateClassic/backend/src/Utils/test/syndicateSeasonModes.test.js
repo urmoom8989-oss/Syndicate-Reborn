@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { availableModes, defaultModes, enabledModes, modeEnabled, stwEnabledFor, lobbyTiles, lobbyRowCount } from '../syndicateSeasonModes.js';
+import { availableModes, defaultModes, enabledModes, modeEnabled, stwEnabledFor, lobbyTiles, lobbyRowCount, tilePlaylist } from '../syndicateSeasonModes.js';
 
 const env = { TILTED_DEVKIT: '' };
 
@@ -13,9 +13,11 @@ test('Creative is offered from Season 7, Arena from Season 8, 50v50 and Playgrou
   for (const b of ['7.40', '8.50', '9.40', '10.40', '11.00', '12.50']) assert.ok(availableModes(b).includes('creative'), b);
   assert.equal(availableModes('7.40').includes('arenasolo'), false);
   assert.ok(availableModes('8.50').includes('arenasolo'));
-  // Seasons 4 and 5 only offer the playlists their game files list at startup ("Adding Playlist:" in their logs).
-  assert.deepEqual(availableModes('4.5'), ['solo', 'duo', 'squad', '50v50', 'highexplosives', 'flyexplosives', 'finalfight', 'groundgame', 'scoreroyale', 'playground', 'stw']);
-  assert.deepEqual(availableModes('5.10'), ['solo', 'duo', 'squad', '50v50', 'flyexplosives', 'playground', 'stw']);
+  // Seasons 4 and 5 only offer the playlists their game files list at startup ("Adding Playlist:" in their logs),
+  // plus Solid Gold, Blitz, Sniper Shootout and Close Encounters, which are remade there (STAND_IN).
+  assert.deepEqual(availableModes('4.5'), ['solo', 'duo', 'squad', '50v50', 'solidgold', 'blitz', 'snipers', 'close', 'highexplosives',
+    'flyexplosives', 'finalfight', 'groundgame', 'scoreroyale', 'playground', 'stw']);
+  assert.deepEqual(availableModes('5.10'), ['solo', 'duo', 'squad', '50v50', 'solidgold', 'blitz', 'snipers', 'close', 'flyexplosives', 'playground', 'stw']);
   // Otherwise a limited-time mode stays in every later season (their playlists are still in the game), never earlier ones.
   for (const b of ['6.20', '7.40', '8.50', '9.40', '10.31', '10.40']) assert.ok(availableModes(b).includes('50v50'), b);
   for (const b of ['6.20', '7.40', '8.50', '9.40', '10.40']) assert.ok(availableModes(b).includes('gauntlet'), b);
@@ -129,4 +131,14 @@ test('Season 5: the second row is sent as limited-time (its PlaylistAccess has n
   const line = name => g.split('\n').find(l => l.includes('PlaylistName=' + name + ','));
   assert.ok(line('Playlist_DefaultSolo'));
   assert.ok(!line('Playlist_DefaultSolo').includes('bDisplayAsLimitedTime=true'));
+});
+
+test('remade modes on Seasons 4 and 5 borrow a playlist the season has for their lobby tile', () => {
+  assert.equal(tilePlaylist('5.10', 'snipers'), 'Playlist_Fortnite_B_Solo');
+  assert.equal(tilePlaylist('4.5', 'snipers'), 'Playlist_HighExplosives_Solo');
+  assert.equal(tilePlaylist('10.40', 'snipers'), 'Playlist_Snipers_Solo');
+  assert.equal(tilePlaylist('5.10', 'solo'), 'Playlist_DefaultSolo');
+  const tiles = lobbyTiles('5.10', { builds: { '5.10': ['solo', 'snipers', 'close'] }, layouts: {}, env });
+  assert.deepEqual(tiles.map(t => [t.mode, t.playlist]), [['solo', 'Playlist_DefaultSolo'], ['snipers', 'Playlist_Fortnite_B_Solo'], ['close', 'Playlist_FlyExplosives_Duos']]);
+  assert.equal(modeEnabled('5.10', 'snipers', { builds: { '5.10': ['solo', 'snipers'] }, env }), true);
 });

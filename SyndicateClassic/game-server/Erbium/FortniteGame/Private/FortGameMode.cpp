@@ -3288,7 +3288,7 @@ static auto SyndicatePlaylist()
                 Playlist = FindObject<UFortPlaylistAthena>(Path.c_str());
                 printf("[Syndicate] playlist %s found at %ls: %s\n", Name.c_str(), Path.c_str(), Playlist ? "loaded" : "failed to load");
             }
-            else printf("[Syndicate] playlist %s is not in this build; using Solo\n", Name.c_str());
+            else { printf("[Syndicate] playlist %s is not in this build; using Solo\n", Name.c_str()); SyndicateSetRemadeFromPlaylist(FConfiguration::Playlist); }
         }
     return Playlist;
 }
@@ -5298,6 +5298,18 @@ void AFortGameMode::HandlePostSafeZonePhaseChanged(AFortGameMode* GameMode, int 
     }
 
     HandlePostSafeZonePhaseChangedOG(GameMode, NewSafeZonePhase_Inp);
+
+    // Blitz remade on Seasons 4 and 5 (FortLootPackage.cpp): every circle waits 40% and shrinks 60% as long.
+    if (SyndicateRemade == ESyndicateRemade::Blitz && !FConfiguration::bLateGame && GameMode->SafeZoneIndicator)
+    {
+        auto Zone = GameMode->SafeZoneIndicator;
+        const float Hold = Zone->SafeZoneStartShrinkTime - TimeSeconds, Shrink = Zone->SafeZoneFinishShrinkTime - Zone->SafeZoneStartShrinkTime;
+        if (Hold >= 0.f && Hold < 3600.f && Shrink >= 0.f && Shrink < 3600.f)
+        {
+            Zone->SafeZoneStartShrinkTime = TimeSeconds + Hold * 0.4f;
+            Zone->SafeZoneFinishShrinkTime = Zone->SafeZoneStartShrinkTime + Shrink * 0.6f;
+        }
+    }
 
     /*if (FConfiguration::bLateGame && GameMode->SafeZonePhase > FConfiguration::LateGameZone)
     {

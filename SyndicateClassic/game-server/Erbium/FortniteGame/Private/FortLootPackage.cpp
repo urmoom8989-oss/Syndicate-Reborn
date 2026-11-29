@@ -383,6 +383,133 @@ static UObject* SyndicateParadoxStwWeapon(UObject* Original)
 	return (UObject*)(*pick)[rand() % pick->size()];
 }
 
+// ---- Remade limited-time modes (Seasons 4 and 5) -----------------------------------------------------------------
+// Sniper Shootout, Solid Gold, Close Encounters and Blitz are not in the 4.5 and 5.10 game files (their playlists are
+// missing from the game's startup list). The launcher still starts the match server with the mode's playlist name
+// (Playlist_Snipers_Solo, ...); SyndicatePlaylist() finds it is not in this build, runs Solo and sets the mode here.
+// The rule then remakes the mode wherever loot is rolled (floor, chests, supply drops, llamas) and in the bots' guns:
+//   Sniper Shootout: every gun is a sniper rifle (most) or a pistol;
+//   Close Encounters: every gun is a shotgun, and some are jetpacks when this build's loot tables name one;
+//   Solid Gold: every gun is the best version of its kind this build has (legendary where there is one);
+//   Blitz: loot as normal; the storm runs faster (FortGameMode.cpp, HandlePostSafeZonePhaseChanged).
+// Where the playlist exists (Seasons 8 to X), the game's own playlist runs and nothing here applies.
+ESyndicateRemade SyndicateRemade = ESyndicateRemade::None;
+void SyndicateSetRemadeFromPlaylist(const wchar_t* Playlist)
+{
+    if (!Playlist) return;
+    const ESyndicateRemade Mode = wcsstr(Playlist, L"Playlist_Snipers") ? ESyndicateRemade::Snipers
+        : wcsstr(Playlist, L"Playlist_SolidGold") ? ESyndicateRemade::SolidGold
+        : wcsstr(Playlist, L"Playlist_Close") ? ESyndicateRemade::Close
+        : wcsstr(Playlist, L"Playlist_Blitz") ? ESyndicateRemade::Blitz : ESyndicateRemade::None;
+    if (Mode == SyndicateRemade) return;
+    SyndicateRemade = Mode;
+    static const char* Names[] = { "none", "Sniper Shootout", "Solid Gold", "Close Encounters", "Blitz" };
+    printf("[Syndicate] remade mode: %s (its playlist is not in this build; Solo with the mode's rule)\n", Names[(int)Mode]);
+}
+// A gun's kind without its rarity and tier: WID_Shotgun_Standard_Athena_UC_Ore_T03 -> WID_Shotgun_Standard_Athena_Ore.
+static std::string SyndicateGunKind(const std::string& Name)
+{
+    std::string Out; size_t At = 0;
+    while (At <= Name.size())
+    {
+        size_t End = Name.find('_', At); if (End == std::string::npos) End = Name.size();
+        const std::string Part = Name.substr(At, End - At);
+        const bool Rarity = Part == "C" || Part == "UC" || Part == "R" || Part == "VR" || Part == "SR" || Part == "UR";
+        const bool Tier = Part.size() == 3 && Part[0] == 'T' && isdigit((unsigned char)Part[1]) && isdigit((unsigned char)Part[2]);
+        if (!Rarity && !Tier) { if (!Out.empty()) Out += '_'; Out += Part; }
+        At = End + 1;
+    }
+    return Out;
+}
+static bool SyndicateIsGun(const std::string& N) { return N.rfind("WID_", 0) == 0 && N.rfind("WID_Harvest", 0) != 0; }
+static bool SyndicateIsSniper(const std::string& N) { return N.find("Sniper") != std::string::npos; }
+static bool SyndicateIsPistol(const std::string& N)
+{
+    if (N.rfind("WID_Pistol_", 0) != 0 && N.rfind("WID_DualPistol_", 0) != 0) return false;
+    return N.find("AutoHeavy") == std::string::npos && N.find("Scavenger") == std::string::npos && N.find("SMG") == std::string::npos;
+}
+static bool SyndicateIsShotgun(const std::string& N) { return N.find("Shotgun") != std::string::npos; }
+// Every gun the loot tables name (any weight), sorted by kind; topped up while items keep loading.
+struct SyndicateRemadePools { std::vector<UObject*> Snipers, Pistols, Shotguns, Jetpacks; std::map<std::string, UObject*> Best; size_t Seen = 0; int Stable = 0; ULONGLONG Next = 0; };
+static SyndicateRemadePools& SyndicateRemadeGuns()
+{
+    static SyndicateRemadePools P;
+    if (P.Stable >= 3 || GetTickCount64() < P.Next) return P;
+    P.Next = GetTickCount64() + 3000;
+    std::set<UObject*> Known(P.Snipers.begin(), P.Snipers.end());
+    Known.insert(P.Pistols.begin(), P.Pistols.end()); Known.insert(P.Shotguns.begin(), P.Shotguns.end()); Known.insert(P.Jetpacks.begin(), P.Jetpacks.end());
+    for (auto& [_, Best] : P.Best) Known.insert(Best);
+    size_t Count = 0;
+    for (auto& [_, Rows] : LootPackageMap) for (auto Row : Rows)
+    {
+        auto Def = Row ? (UObject*)Row->ItemDefinition.Get() : nullptr; if (!Def) continue;
+        const std::string N = Def->Name.ToString().c_str();
+        if (N.find("Jetpack") != std::string::npos) { if (!Known.count(Def)) { P.Jetpacks.push_back(Def); Known.insert(Def); } continue; }
+        if (!Def->IsA(UFortWeaponItemDefinition::StaticClass()) || !SyndicateIsGun(N)) continue;
+        ++Count;
+        const std::string Kind = SyndicateGunKind(N);
+        auto& Best = P.Best[Kind];
+        if (!Best || SyndicateItemRarity(Def) > SyndicateItemRarity(Best)) Best = Def;
+        if (Known.count(Def)) continue;
+        Known.insert(Def);
+        if (SyndicateIsSniper(N)) P.Snipers.push_back(Def);
+        else if (SyndicateIsPistol(N)) P.Pistols.push_back(Def);
+        else if (SyndicateIsShotgun(N)) P.Shotguns.push_back(Def);
+    }
+    P.Stable = Count == P.Seen && Count > 0 ? P.Stable + 1 : 0;
+    if (Count != P.Seen)
+        printf("[Syndicate] remade mode loot: %d snipers, %d pistols, %d shotguns, %d jetpacks, %d gun kinds\n", (int)P.Snipers.size(),
+            (int)P.Pistols.size(), (int)P.Shotguns.size(), (int)P.Jetpacks.size(), (int)P.Best.size());
+    P.Seen = Count;
+    return P;
+}
+// The pool member nearest the original's rarity (lower first), picked at random among equally near ones.
+static UObject* SyndicateNearestRarity(const std::vector<UObject*>& Pool, UObject* Original)
+{
+    if (Pool.empty()) return nullptr;
+    const int Want = std::max(0, SyndicateItemRarity(Original));
+    int BestGap = 99; std::vector<UObject*> Near;
+    for (auto Def : Pool)
+    {
+        const int R = SyndicateItemRarity(Def), Gap = R < 0 ? 50 : std::abs(R - Want) * 2 + (R > Want ? 1 : 0);
+        if (Gap < BestGap) { BestGap = Gap; Near.clear(); }
+        if (Gap == BestGap) Near.push_back(Def);
+    }
+    return Near.empty() ? nullptr : Near[rand() % Near.size()];
+}
+UObject* SyndicateRemadeSwap(UObject* Item)
+{
+    if (SyndicateRemade == ESyndicateRemade::None || SyndicateRemade == ESyndicateRemade::Blitz || !Item) return Item;
+    if (!Item->IsA(UFortWeaponItemDefinition::StaticClass())) return Item;
+    const std::string N = Item->Name.ToString().c_str();
+    if (!SyndicateIsGun(N)) return Item; // grenades, consumables, traps and the like stay
+    auto& P = SyndicateRemadeGuns();
+    UObject* Out = nullptr;
+    if (SyndicateRemade == ESyndicateRemade::Snipers)
+        Out = SyndicateIsSniper(N) || SyndicateIsPistol(N) ? Item : SyndicateNearestRarity(rand() % 100 < 75 || P.Pistols.empty() ? P.Snipers : P.Pistols, Item);
+    else if (SyndicateRemade == ESyndicateRemade::Close)
+    {
+        if (!P.Jetpacks.empty() && rand() % 100 < 12) return P.Jetpacks[rand() % P.Jetpacks.size()];
+        Out = SyndicateIsShotgun(N) ? Item : SyndicateNearestRarity(P.Shotguns, Item);
+    }
+    else if (SyndicateRemade == ESyndicateRemade::SolidGold)
+    {
+        auto It = P.Best.find(SyndicateGunKind(N));
+        Out = It != P.Best.end() ? It->second : Item;
+    }
+    return Out ? Out : Item;
+}
+bool SyndicateRemadeAllows(const UObject* Gun)
+{
+    if (SyndicateRemade == ESyndicateRemade::None || SyndicateRemade == ESyndicateRemade::Blitz || !Gun) return true;
+    const std::string N = Gun->Name.ToString().c_str();
+    if (SyndicateRemade == ESyndicateRemade::Snipers) return SyndicateIsSniper(N) || SyndicateIsPistol(N);
+    if (SyndicateRemade == ESyndicateRemade::Close) return SyndicateIsShotgun(N);
+    auto& P = SyndicateRemadeGuns();
+    auto It = P.Best.find(SyndicateGunKind(N));
+    return It == P.Best.end() || It->second == Gun; // Solid Gold: only the best version of each kind
+}
+
 void UFortLootPackage::SetupLDSForPackage(TArray<FFortItemEntry*>& LootDrops, SDK::FName Package, int i, FName TierGroup, int WorldLevel, ABuildingContainer* Container)
 {
 	TArray<FFortLootPackageData*> LPGroups{};
@@ -439,6 +566,7 @@ void UFortLootPackage::SetupLDSForPackage(TArray<FFortItemEntry*>& LootDrops, SD
 
 	// Syndicate: Chapter 2 with the classic AR/pump switch on rolls the Chapter 1 versions instead.
 	ItemDefinition = (decltype(ItemDefinition))SyndicateClassicArPumpSwap((UObject*)ItemDefinition);
+	ItemDefinition = (decltype(ItemDefinition))SyndicateRemadeSwap((UObject*)ItemDefinition); // remade modes (Seasons 4 and 5)
 
 	// Syndicate PARADOX (Season XI): when STW loot is on, reroll weapon drops into Save the World weapons.
 	if (ItemDefinition->IsA(UFortWeaponItemDefinition::StaticClass()))

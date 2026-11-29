@@ -27,10 +27,10 @@ public static class SeasonModes
         new GameModeInfo("arenasolo", "Arena", "Solo Arena with Hype and divisions (Season 8 and up).", false),
         new GameModeInfo("50v50", "50v50", "Two teams of 50 with a storm line down the map (Season 2 to X). The bots are tuned for Season 4's 50v50; on other seasons it is experimental.", false),
         new GameModeInfo("gauntlet", "Infinity Gauntlet", "Season 4 crossover: find the Infinity Gauntlet and become Thanos (Seasons 6 to X; the Season 4 and 5 files don't have it). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
-        new GameModeInfo("solidgold", "Solid Gold", "Every weapon on the map is legendary (Season 3 and Seasons 6 to X; the Season 4 and 5 files don't have it). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
-        new GameModeInfo("blitz", "Blitz", "Short matches with a fast storm and more loot (Season 3 and Seasons 6 to X; the Season 4 and 5 files don't have it). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
-        new GameModeInfo("snipers", "Sniper Shootout", "Sniper rifles and pistols only (Season 3 and Seasons 6 to X; the Season 4 and 5 files don't have it). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
-        new GameModeInfo("close", "Close Encounters", "Shotguns and jetpacks only (Seasons 6 to X; the Season 4 and 5 files don't have it). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
+        new GameModeInfo("solidgold", "Solid Gold", "Every weapon on the map is legendary (Season 3 to X). Seasons 4 and 5 don't have it in their files, so there it's remade: Solo with the mode's rule (the tile borrows another playlist's slot). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
+        new GameModeInfo("blitz", "Blitz", "Short matches with a fast storm (Season 3 to X). Seasons 4 and 5 don't have it in their files, so there it's remade: Solo with the mode's rule (the tile borrows another playlist's slot). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
+        new GameModeInfo("snipers", "Sniper Shootout", "Sniper rifles and pistols only (Season 3 to X). Seasons 4 and 5 don't have it in their files, so there it's remade: Solo with the mode's rule (the tile borrows another playlist's slot). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
+        new GameModeInfo("close", "Close Encounters", "Shotguns and jetpacks only (Season 4 to X). Seasons 4 and 5 don't have it in their files, so there it's remade: Solo with the mode's rule (the tile borrows another playlist's slot). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
         new GameModeInfo("highexplosives", "High Explosives", "Squads with explosive weapons only (Season 4 and Seasons 6 to X; the Season 5 files don't have it). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
         new GameModeInfo("disco", "Disco Domination", "Two teams dance on dance floors to win (Season 6 to X). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
         new GameModeInfo("teamrumble", "Team Rumble", "Two big teams with respawns race to the elimination target (Season 7 and up). Experimental: the match server plays it once Erbium is rebuilt (needs Visual Studio).", true),
@@ -81,11 +81,12 @@ public static class SeasonModes
         };
     /// <summary>Seasons 4 and 5 do not have every older playlist: Epic took some out and put them back later. These are
     /// missing from the playlists the game lists at startup ("Adding Playlist:" in the 4.5 and 5.10 game logs). Same
-    /// list as NOT_IN_FILES in the backend's Utils/syndicateSeasonModes.js.</summary>
+    /// list as NOT_IN_FILES in the backend's Utils/syndicateSeasonModes.js. Solid Gold, Blitz, Sniper Shootout and Close
+    /// Encounters are missing too but remade there (backend STAND_IN, Erbium SyndicateRemade), so they stay offered.</summary>
     private static readonly Dictionary<string, string[]> NotInFiles = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["4.5"] = new[] { "gauntlet", "solidgold", "blitz", "snipers", "close" },
-        ["5.10"] = new[] { "gauntlet", "solidgold", "blitz", "snipers", "close", "highexplosives", "finalfight", "groundgame", "scoreroyale" },
+        ["4.5"] = new[] { "gauntlet" },
+        ["5.10"] = new[] { "gauntlet", "highexplosives", "finalfight", "groundgame", "scoreroyale" },
     };
     /// <summary>Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.</summary>
     private static readonly HashSet<string> PlaygroundBuilds = new(Since("4.5"), StringComparer.OrdinalIgnoreCase);

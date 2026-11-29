@@ -214,7 +214,7 @@ app.get(
         MATCHMAKINGPOOL_s: "Any",
         STORMSHIELDDEFENSETYPE_i: 0,
         HOTFIXVERSION_i: 0,
-        PLAYLISTNAME_s: playlists.playlistNames[ticket.mode],
+        PLAYLISTNAME_s: playlists.sessionPlaylistName(ticket.mode, ticket.build||'4.5'),
         SESSIONKEY_s: makeId(),
         TENANT_s: "Fortnite",
         BEACONPORT_i: 15009,

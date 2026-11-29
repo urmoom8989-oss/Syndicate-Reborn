@@ -7,7 +7,14 @@ const modes={'2':'solo','9':'squad','10':'duo',playlist_defaultsolo:'solo',
  playlist_defaultduo:'duo',playlist_defaultsquad:'squad',playlist_50v50:'50v50',playlist_playground:'playground',playlist_showdownalt_solo:'arenasolo',playlist_playgroundv2:'creative',
  // Limited-time modes (Settings > Game modes); the match server runs them by playlist name.
  playlist_ashton_sm:'gauntlet',playlist_solidgold_solo:'solidgold',playlist_blitz_solo:'blitz',playlist_snipers_solo:'snipers',playlist_close_solo:'close',playlist_highexplosives_squads:'highexplosives',playlist_disco_32:'disco',playlist_respawn_24:'teamrumble',playlist_barrier_16:'foodfight',playlist_fill_solo:'floorislava',playlist_showdownalt_duos:'arenaduos',
- playlist_flyexplosives_squads:'flyexplosives',playlist_final_20:'finalfight',playlist_ground_solo:'groundgame',playlist_score_solo:'scoreroyale'};
+ playlist_flyexplosives_squads:'flyexplosives',playlist_final_20:'finalfight',playlist_ground_solo:'groundgame',playlist_score_solo:'scoreroyale',
+ // Remade modes on Seasons 4 and 5: the playlists their lobby tiles borrow (STAND_IN in src/Utils/syndicateSeasonModes.js).
+ playlist_highexplosives_solo:'snipers',playlist_fortnite_b_solo:'snipers',playlist_taxes_solo:'solidgold',playlist_comp_solo:'solidgold',
+ playlist_flyexplosives_solo:'blitz',playlist_flyexplosives_duos:'close'};
+// The same table by build: the playlist a remade mode's session names on Seasons 4 and 5, so the client gets back
+// the playlist it queued with (one its files have).
+const standIn={'4.5':{snipers:'Playlist_HighExplosives_Solo',solidgold:'Playlist_Taxes_Solo',blitz:'Playlist_FlyExplosives_Solo',close:'Playlist_FlyExplosives_Duos'},
+ '5.10':{snipers:'Playlist_Fortnite_B_Solo',solidgold:'Playlist_Comp_Solo',blitz:'Playlist_FlyExplosives_Solo',close:'Playlist_FlyExplosives_Duos'}};
 const playlistNames={intro:'Playlist_Intro_Apollo_NewPlayer',solo:'Playlist_DefaultSolo',duo:'Playlist_DefaultDuo',squad:'Playlist_DefaultSquad','50v50':'Playlist_50v50',playground:'Playlist_Playground',arenasolo:'Playlist_ShowdownAlt_Solo',creative:'Playlist_PlaygroundV2',gauntlet:'Playlist_Ashton_Sm',solidgold:'Playlist_SolidGold_Solo',blitz:'Playlist_Blitz_Solo',snipers:'Playlist_Snipers_Solo',close:'Playlist_Close_Solo',highexplosives:'Playlist_HighExplosives_Squads',disco:'Playlist_Disco_32',teamrumble:'Playlist_Respawn_24',foodfight:'Playlist_Barrier_16',floorislava:'Playlist_Fill_Solo',arenaduos:'Playlist_ShowdownAlt_Duos',flyexplosives:'Playlist_FlyExplosives_Squads',finalfight:'Playlist_Final_20',groundgame:'Playlist_Ground_Solo',scoreroyale:'Playlist_Score_Solo'};
 const read=(file)=>{try{return JSON.parse(fs.readFileSync(file,'utf8'));}catch{return null;}};
 function write(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';fs.writeFileSync(temp,JSON.stringify(value));fs.renameSync(temp,file);}
@@ -127,4 +134,5 @@ function estimateWait(id,dir=runtime,now=Date.now()){
  return Math.round(typical+5);
 }
 function ticketError(id,dir=runtime){const t=readTicket(id,dir),e=read(path.join(dir,'playlist-error.json'));return t && e?.Id===t.requestId?e.Message:null;}
-module.exports={estimateWait,noteServerReady,typicalStart,hostPort,prewarm,modeFromName,selectedBuild,requireBuild,ticketError,reserveRemote,ticketReady,releaseTicket,runtime,read,write,playlistMode,playlistNames,hostStatus,reserve,readTicket,ticketPath,ready,release};
+function sessionPlaylistName(mode,build){return standIn[build]?.[mode]||playlistNames[mode];}
+module.exports={sessionPlaylistName,estimateWait,noteServerReady,typicalStart,hostPort,prewarm,modeFromName,selectedBuild,requireBuild,ticketError,reserveRemote,ticketReady,releaseTicket,runtime,read,write,playlistMode,playlistNames,hostStatus,reserve,readTicket,ticketPath,ready,release};

@@ -43,6 +43,7 @@ namespace {
     constexpr UINT StwLobbyMessage = WM_APP + 0x4F2; // the Save the World lobby check (twice a second), see StwLobbyTick()
     constexpr UINT StoreTabMessage = WM_APP + 0x4F3; // keeps the lobby's STORE tab on (every 2 seconds), see StoreTabTick()
     constexpr UINT WidgetMessage = WM_APP + 0x4F4; // the shown widget list, only on Ctrl+Shift+F7, see WidgetListWrite()
+    constexpr UINT RenameMessage = WM_APP + 0x4F5; // the remade modes' tile names (once a second until done), see RemadeNamesTick()
     HMODULE SelfModule = nullptr;
     HWND GameWindow = nullptr;
     HHOOK MessageHook = nullptr;
@@ -3020,16 +3021,20 @@ namespace {
         return std::fabs(VersionInfo.FortniteVersion - 10.40) < 0.001 // the launcher loads the 10.40 modules ~30 s after this one
             || GetModuleHandleW(L"SyndicateConsoleRecovery.dll") || GetModuleHandleW(L"console.dll");
     }
-    // The lobby itself, not sign-in: a live AthenaTopBar that was already there at the previous console check (a second
-    // ago). Read-only; its own state, so the STORE tab's check (StoreLobbyTopBar) keeps its own timing.
-    bool ConsoleLobbyUp() {
-        static const UObject* Last = nullptr; static int32 LastIndex = -1; static const UClass* TopBar = nullptr;
-        if (!TopBar) TopBar = FindClass("AthenaTopBar");
-        if (!TopBar) return false;
-        if (Last && TUObjectArray::GetObjectByIndex(LastIndex) == Last && StoreLive(Last) && Last->IsA(TopBar)) return true;
-        Last = StoreFindLiveOf(TopBar); LastIndex = Last ? Last->Index : -1;
-        return false;
-    }
+    // The lobby itself, not sign-in: a live AthenaTopBar that was already there at the previous check (a second ago).
+    // Read-only. Each user keeps its own watch, so the STORE tab's check (StoreLobbyTopBar) keeps its own timing too.
+    struct LobbyWatch {
+        const UObject* Last = nullptr; int32 LastIndex = -1;
+        bool Up() {
+            static const UClass* TopBar = nullptr;
+            if (!TopBar) TopBar = FindClass("AthenaTopBar");
+            if (!TopBar) return false;
+            if (Last && TUObjectArray::GetObjectByIndex(LastIndex) == Last && StoreLive(Last) && Last->IsA(TopBar)) return true;
+            Last = StoreFindLiveOf(TopBar); LastIndex = Last ? Last->Index : -1;
+            return false;
+        }
+    };
+    bool ConsoleLobbyUp() { static LobbyWatch Watch; return Watch.Up(); }
     struct ConsoleKey { FName KeyName; void* Details[2]; }; // FKey: FName + TSharedPtr<FKeyDetails>, 0x18 bytes on every UE4 build
     void ConsoleTick() {
         static int State = 0; // 0 = working, -1 = stopped (logged why)
@@ -3081,6 +3086,80 @@ namespace {
             }
         }
         if (!Told) { Told = true; char Line[128]; snprintf(Line, sizeof(Line), "console: in-game console ready (Fortnite %.2f); press ~ to open it", double(VersionInfo.FortniteVersion)); Log(Line); }
+    }
+
+    // ---- Remade modes' lobby tiles (Seasons 4 and 5) -------------------------------------------------------------
+    // Sniper Shootout, Solid Gold, Blitz and Close Encounters are not in the 4.5 and 5.10 game files. Their lobby tiles
+    // borrow a playlist the season has but Syndicate does not otherwise use (backend STAND_IN in
+    // Utils/syndicateSeasonModes.js), and the match server remakes the mode (Erbium SyndicateRemade). Once the lobby is
+    // up, this renames the borrowed playlists, so their tiles, the mode screen and the lobby's mode button read the
+    // mode's own name: UIDisplayName and UIDescription get new texts made by KismetTextLibrary.Conv_StringToText (the
+    // only game call; the old texts are left alone). Once per game. remade-names-off.txt in the ProjectTilted folder
+    // turns it off.
+    volatile LONG RenameDue = 0; // 1 = run on the next RenameMessage, 0 = waiting, -1 = done or stopped
+    struct RemadeName { const char* Playlist; const wchar_t* Name; const wchar_t* About; };
+    const std::vector<RemadeName>& RemadeNames() {
+        static const std::vector<RemadeName> Season4 = {
+            { "Playlist_HighExplosives_Solo", L"Sniper Shootout", L"Sniper rifles and pistols only." },
+            { "Playlist_Taxes_Solo", L"Solid Gold", L"Every weapon is the best version there is." },
+            { "Playlist_FlyExplosives_Solo", L"Blitz", L"A fast storm and short matches." },
+            { "Playlist_FlyExplosives_Duos", L"Close Encounters", L"Shotguns only. Get up close." } };
+        static const std::vector<RemadeName> Season5 = {
+            { "Playlist_Fortnite_B_Solo", L"Sniper Shootout", L"Sniper rifles and pistols only." },
+            { "Playlist_Comp_Solo", L"Solid Gold", L"Every weapon is the best version there is." },
+            { "Playlist_FlyExplosives_Solo", L"Blitz", L"A fast storm and short matches." },
+            { "Playlist_FlyExplosives_Duos", L"Close Encounters", L"Shotguns only. Get up close." } };
+        static const std::vector<RemadeName> None;
+        const double V = VersionInfo.FortniteVersion;
+        return V > 4.4 && V < 4.6 ? Season4 : V > 5.0 && V < 5.2 ? Season5 : None;
+    }
+    // A new FText for Text, in Out (0x18 bytes, FText's size on these builds). The text belongs to whoever gets Out.
+    bool RemadeText(const wchar_t* Text, uint8* Out) {
+        static LibFunction Fn; if (!Fn) Fn = FindLibFunction("KismetTextLibrary", "Conv_StringToText");
+        if (!Fn) return false;
+        static int32 InOff = -2, RetOff = -1; static uint32 Size = 0;
+        if (InOff == -2) {
+            InOff = -1; auto P = Fn.Fn->GetParamsNamed(); Size = uint32(P.Size);
+            for (auto& M : P.NameOffsetMap) { if (M.Name == "InString") InOff = int32(M.Offset); else if (M.Name == "ReturnValue") RetOff = int32(M.Offset); }
+        }
+        if (InOff < 0 || RetOff < 0 || Size > 128 || uint32(RetOff) + 0x18 > Size) return false;
+        alignas(16) uint8 Buf[128]{};
+        struct RawString { const wchar_t* Data; int32 Num; int32 Max; } Str{ Text, int32(wcslen(Text) + 1), int32(wcslen(Text) + 1) };
+        memcpy(Buf + InOff, &Str, sizeof(Str));
+        if (!Fn.Call(Buf)) return false;
+        memcpy(Out, Buf + RetOff, 0x18);
+        return *(void**)Out != nullptr;
+    }
+    void RemadeNamesTick() {
+        const auto& Names = RemadeNames();
+        if (Names.empty()) { InterlockedExchange(&RenameDue, -1); return; }
+        static WorldSettle Settle; if (!WorldSettled(Settle, 3000)) return; // not while a map is still loading
+        static LobbyWatch Lobby;
+        if (StoreObjectName(ViewportWorld()).find("Frontend") == std::string::npos || !Lobby.Up()) return; // the lobby, not sign-in
+        InterlockedExchange(&RenameDue, -1); // once per game, whatever happens below
+        const UClass* PlaylistClass = FindClass("FortPlaylistAthena");
+        if (!PlaylistClass) { Log("remade modes: no playlist class in this build; tiles keep their own names"); return; }
+        std::unordered_map<std::string, UObject*> Found;
+        const int N = TUObjectArray::Num();
+        for (int i = 0; i < N; ++i) {
+            UObject* Obj = (UObject*)TUObjectArray::GetObjectByIndex(i);
+            if (!Obj || (Obj->ObjectFlags & 0x10) || !StoreSafeClass(Obj) || !Obj->IsA(PlaylistClass)) continue;
+            const std::string Name = Obj->Name.ToString().c_str();
+            for (auto& R : Names) if (Name == R.Playlist) Found[Name] = Obj;
+        }
+        for (auto& R : Names) {
+            auto It = Found.find(R.Playlist);
+            char Line[200];
+            if (It == Found.end()) { snprintf(Line, sizeof(Line), "remade modes: %s is not loaded; its tile keeps its own name", R.Playlist); Log(Line); continue; }
+            UObject* Playlist = It->second;
+            const uint32 NameOff = Playlist->GetOffset("UIDisplayName"), AboutOff = Playlist->GetOffset("UIDescription");
+            uint8 Text[0x18];
+            const bool Named = NameOff != uint32(-1) && RemadeText(R.Name, Text);
+            if (Named) memcpy((uint8*)Playlist + NameOff, Text, sizeof(Text));
+            if (AboutOff != uint32(-1) && RemadeText(R.About, Text)) memcpy((uint8*)Playlist + AboutOff, Text, sizeof(Text));
+            snprintf(Line, sizeof(Line), "remade modes: %s %s %ls", R.Playlist, Named ? "now reads" : "could not be renamed to", R.Name);
+            Log(Line);
+        }
     }
 
     // ---- V-Bucks checkout (every season) -------------------------------------------------------------------------
@@ -3211,6 +3290,8 @@ namespace {
         if (Code >= 0 && !PartOff("input")) FilterInput(reinterpret_cast<MSG*>(L));
         if (Code >= 0 && W == PM_REMOVE && !PartOff("mouse")) MouseCoalesce::Filter(reinterpret_cast<MSG*>(L));
         // The console has its own message so the other mods' ticks keep running only while they are switched on.
+        if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == RenameMessage && InterlockedCompareExchange(&RenameDue, 0, 1) == 1)
+            { __try { RemadeNamesTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&RenameDue, -1); Log("remade modes: stopped after an error; tiles keep their own names"); } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == ConsoleMessage && InterlockedCompareExchange(&ConsoleDue, 0, 1) == 1)
             { __try { ConsoleTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&ConsoleDue, -1); Log("console: stopped after an error"); } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == StoreTabMessage)
@@ -3290,7 +3371,8 @@ namespace {
             if (GetTickCount64() >= NextRead) { NextRead = GetTickCount64() + 1000; if (!PartOff("settings")) { ReadSetting(); ReadStretch(); ReadTurbo(); ReadEdit(); ReadDevCamera(); ReadInputRole(); }
                 if (InputRole && !PartOff("xinput")) HookXInput(); if (!PartOff("checkout")) CheckoutHooksTick();
                 static int AudioRound = 0; if (++AudioRound % 3 == 1) InterlockedExchange(&AudioKeepDue, 1);
-                if (MessageHook && ConsoleDue >= 0 && !FlagFile(L"console-off.txt") && !PartOff("console")) { InterlockedExchange(&ConsoleDue, 1); PostMessageW(GameWindow, ConsoleMessage, 0, 0); } }
+                if (MessageHook && ConsoleDue >= 0 && !FlagFile(L"console-off.txt") && !PartOff("console")) { InterlockedExchange(&ConsoleDue, 1); PostMessageW(GameWindow, ConsoleMessage, 0, 0); }
+                if (MessageHook && RenameDue >= 0 && !FlagFile(L"remade-names-off.txt") && !PartOff("rename")) { InterlockedExchange(&RenameDue, 1); PostMessageW(GameWindow, RenameMessage, 0, 0); } }
             if (!MessageHook && !PartOff("hook")) MessageHook = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, GetWindowThreadProcessId(GameWindow, nullptr));
             if (MessageHook && !MouseCoalesce::Active && !PartOff("mouse")) { static bool Tried = false; if (!Tried) { Tried = true; Log(MouseCoalesce::Install(GetWindowThreadProcessId(GameWindow, nullptr)) ? "mouse: polling-rate merge ready (only 2000-8000 Hz mice are merged)" : "mouse: polling-rate merge off"); } }
             { static ULONGLONG NextSquad = 0, NextReport = 0; static int Reports = 0;
