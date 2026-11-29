@@ -211,7 +211,7 @@ public sealed partial class MainViewModel : ViewModelBase
         _suppressBrowserSync = false;
         // A Project Tilted account on this PC: start the backend now so the account is brought over
         // (Services/TiltedImport.cs) before a new player sees an empty "Who's playing?" and makes another one.
-        if (TiltedImport.Pending) _ = GameLauncher.WarmBackendAsync(ActiveSeason?.SeasonNumber ?? 10);
+        if (TiltedImport.Pending) _ = GameLauncher.WarmBackendAsync(ActiveSeason?.BackendSeason ?? 10);
     }
     // ---------------------------------------------------------------- commands
     public ICommand BrowseCommand { get; }
@@ -235,7 +235,7 @@ public sealed partial class MainViewModel : ViewModelBase
     private Task EnsureBackendForHomeAsync()
     {
         if (_launching || GameLauncher.IsRunning || ActiveSeason is null) return Task.CompletedTask;
-        return GameLauncher.WarmBackendAsync(ActiveSeason.SeasonNumber);
+        return GameLauncher.WarmBackendAsync(ActiveSeason.BackendSeason);
     }
     public ICommand OpenChapterCommand { get; }
     public ICommand OpenActiveChapterCommand { get; }
@@ -386,7 +386,7 @@ public sealed partial class MainViewModel : ViewModelBase
 
     public string BuildWarning => Build is null ? "" :
         IsPlayableBuild(Build) ? "" :
-        "Unsupported build. Chapter 1 needs 1.7.2, 1.8.2, 1.11, 2.5, 3.5.1, 4.5, 5.10, 6.20, 7.40, 8.50, 9.40 or 10.40 CL-9380822.";
+        "Unsupported build. " + GameLauncher.SupportedBuildsText + ".";
 
     public bool HasBuildWarning => BuildWarning.Length > 0;
     private void OpenCommunity()
@@ -654,7 +654,7 @@ public sealed partial class MainViewModel : ViewModelBase
     {
         if (_launching || GameLauncher.IsRunning || State != BuildState.Found || Build is null || ActiveSeason is null)
             return;
-        _ = GameLauncher.WarmBackendAsync(ActiveSeason.SeasonNumber);
+        _ = GameLauncher.WarmBackendAsync(ActiveSeason.BackendSeason);
     }
 
     private void EnsureBrowser()
@@ -1123,7 +1123,7 @@ public sealed partial class MainViewModel : ViewModelBase
             _launching = true;
             GameLauncher.SetStarting(true); // stops every launcher animation right away
             CommandManager.InvalidateRequerySuggested();
-            await GameLauncher.LaunchAsync(Build, SelectedProfile, ActiveSeason?.SeasonNumber ?? 10, _settings.LaunchArguments, message =>
+            await GameLauncher.LaunchAsync(Build, SelectedProfile, ActiveSeason?.BackendSeason ?? 10, _settings.LaunchArguments, message =>
             {
                 StatusMessage = message;
                 SetServerStatus(message);

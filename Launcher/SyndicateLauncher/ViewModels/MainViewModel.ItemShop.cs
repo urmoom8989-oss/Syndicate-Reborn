@@ -93,7 +93,7 @@ public sealed partial class MainViewModel
         private set => Set(ref _shopBusy, value);
     }
 
-    public string ShopSlotsHint => _shopSeason?.Season.SeasonNumber switch
+    public string ShopSlotsHint => _shopSeason?.Season.BackendSeason switch
     {
         null => "",
         <= 3 => "This season's shop has 2 featured and 6 daily slots.",
@@ -128,7 +128,7 @@ public sealed partial class MainViewModel
         LoadCustomShop();
     }
 
-    private string ShopKey => _shopSeason?.Season.SeasonNumber.ToString() ?? "";
+    private string ShopKey => _shopSeason?.Season.BackendSeason.ToString() ?? "";
 
     private ShopItemChoice Choice(string id)
     {
@@ -162,7 +162,7 @@ public sealed partial class MainViewModel
         try
         {
             await EnsureBackendForPlayersAsync();
-            string json = await SyndicateBackend.PostAsPlayerAsync(profile.Name, "launcher/itemshop/items", new { season = choice.Season.SeasonNumber });
+            string json = await SyndicateBackend.PostAsPlayerAsync(profile.Name, "launcher/itemshop/items", new { season = choice.Season.BackendSeason });
             using var doc = JsonDocument.Parse(json);
             var items = new List<ShopItemChoice>();
             foreach (var item in doc.RootElement.GetProperty("items").EnumerateArray())
@@ -200,7 +200,7 @@ public sealed partial class MainViewModel
             ShopNote = item.Name + " is already in your shop.";
             return;
         }
-        int limit = ReferenceEquals(list, ShopFeatured) ? (_shopSeason.Season.SeasonNumber <= 3 ? 2 : _shopSeason.Season.SeasonNumber >= 8 ? 4 : 3) : 6;
+        int limit = ReferenceEquals(list, ShopFeatured) ? (_shopSeason.Season.BackendSeason <= 3 ? 2 : _shopSeason.Season.BackendSeason >= 8 ? 4 : 3) : 6;
         if (list.Count >= limit)
         {
             ShopNote = "That part of the shop is full (" + limit + " slots). Remove an item first.";

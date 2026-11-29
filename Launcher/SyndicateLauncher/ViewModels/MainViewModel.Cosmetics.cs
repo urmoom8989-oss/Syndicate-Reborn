@@ -146,7 +146,7 @@ public sealed partial class MainViewModel
         try
         {
             await EnsureBackendForPlayersAsync();
-            string json = await SyndicateBackend.PostAsPlayerAsync(profile.Name, "launcher/itemshop/items", new { season = season.Season.SeasonNumber });
+            string json = await SyndicateBackend.PostAsPlayerAsync(profile.Name, "launcher/itemshop/items", new { season = season.Season.BackendSeason });
             var tiles = new List<CosmeticTile>();
             using (var doc = JsonDocument.Parse(json))
                 foreach (var item in doc.RootElement.GetProperty("items").EnumerateArray())
@@ -218,7 +218,7 @@ public sealed partial class MainViewModel
         try
         {
             await EnsureBackendForPlayersAsync();
-            string json = await SyndicateBackend.PostAsPlayerAsync(profile.Name, "launcher/locker/set", new { season = season.Season.SeasonNumber, add, remove });
+            string json = await SyndicateBackend.PostAsPlayerAsync(profile.Name, "launcher/locker/set", new { season = season.Season.BackendSeason, add, remove });
             using var doc = JsonDocument.Parse(json);
             var owned = doc.RootElement.GetProperty("owned").EnumerateArray().Select(e => e.GetString() ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
             foreach (var t in _cosmeticsAll) t.IsOwned = owned.Contains(t.Id);

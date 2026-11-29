@@ -70,25 +70,28 @@ public static class GameLauncher
         Starting = starting;
         StartingChanged?.Invoke();
     }
-    /// <summary>The Chapter 1 builds Syndicate's Erbium server supports.</summary>
+    /// <summary>The builds Syndicate's Erbium server supports: the Chapter 1 slots and Chapter 2 Seasons 1 and 2.</summary>
     public static readonly string[] SyndicateBuilds =
     {
-        "1.7.2", "1.8.2", "1.11", "2.5", "3.5.1", "4.5", "5.10", "6.20", "7.40", "8.50", "9.40"
+        "1.7.2", "1.8.2", "1.11", "2.5", "3.5.1", "4.5", "5.10", "6.20", "7.40", "8.50", "9.40", "11.00", "12.50"
     };
+
+    /// <summary>The supported builds, for messages.</summary>
+    public const string SupportedBuildsText =
+        "Chapter 1: 1.7.2, 1.8.2, 1.11, 2.5, 3.5.1, 4.5, 5.10, 6.20, 7.40, 8.50, 9.40 or 10.40 CL-9380822; Chapter 2: 11.00 or 12.50";
 
     public static bool IsSyndicateBuild(string version) => SyndicateBuilds.Contains(version, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Every build Syndicate can launch: the Chapter 1 slots plus the native 10.40.</summary>
+    /// <summary>Every build Syndicate can launch: the Erbium builds plus the native 10.40.</summary>
     public static bool IsSupportedBuild(string version) =>
         IsSyndicateBuild(version) || string.Equals(version, "10.40", StringComparison.OrdinalIgnoreCase);
 
     public static void ValidateBuild(BuildInfo build)
     {
         bool native1040 = build.Version == "10.40" && build.Changelist == 9380822;
-        bool chapter1 = IsSyndicateBuild(build.Version);
-        if (build.Source != DetectionSource.GameFiles || (!native1040 && !chapter1))
-            throw new InvalidOperationException(
-                "Select a supported Fortnite build: 1.7.2, 1.8.2, 1.11, 2.5, 3.5.1, 4.5, 5.10, 6.20, 7.40, 8.50, 9.40 or 10.40 CL-9380822.");
+        bool erbium = IsSyndicateBuild(build.Version);
+        if (build.Source != DetectionSource.GameFiles || (!native1040 && !erbium))
+            throw new InvalidOperationException("Select a supported Fortnite build. " + SupportedBuildsText + ".");
     }
 
     /// <summary>All supported builds, including 10.40, use the bundled Erbium startup path.</summary>

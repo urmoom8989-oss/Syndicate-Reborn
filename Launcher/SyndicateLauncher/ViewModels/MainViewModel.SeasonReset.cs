@@ -182,7 +182,7 @@ public sealed partial class MainViewModel
     {
         var season = ActiveSeason;
         if (season is null) return 0;
-        return season.ChapterNumber == 2 ? 10 + season.SeasonNumber : season.SeasonNumber;
+        return season.BackendSeason;
     }
 
     private async Task OpenSeasonResetAsync()

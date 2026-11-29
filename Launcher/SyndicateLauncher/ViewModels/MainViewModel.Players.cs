@@ -239,7 +239,7 @@ public sealed partial class MainViewModel
     private async Task EnsureBackendForPlayersAsync()
     {
         if (await SyndicateBackend.IsAvailableAsync()) return;
-        await SyndicateBackend.EnsureRunningAsync(_ => { }, ActiveSeason?.SeasonNumber ?? 7);
+        await SyndicateBackend.EnsureRunningAsync(_ => { }, ActiveSeason?.BackendSeason ?? 7);
     }
 
     private async Task RenamePlayerAsync(Profile profile, string newName)

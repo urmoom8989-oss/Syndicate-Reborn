@@ -24,6 +24,9 @@ public sealed class SeasonInfo
     public required int ChapterNumber { get; init; }
     public required string Code { get; init; }
     public int SeasonNumber => Code == "X" ? 10 : int.TryParse(Code, out var number) ? number : 0;
+    /// <summary>The season as the backend and the client modules number it: Chapter 1 Season X is 10, Chapter 2
+    /// Season 1 is 11 and Season 2 is 12.</summary>
+    public int BackendSeason => ChapterNumber == 2 ? 10 + SeasonNumber : SeasonNumber;
     public required string Name { get; init; }
     public required string Tagline { get; init; }
     public required string Description { get; init; }
@@ -92,7 +95,7 @@ public static class SeasonCatalog
             Number = 2,
             Title = "Chapter 2",
             Tagline = "Return to the Island",
-            IsReleased = false
+            IsReleased = true // Seasons 1 and 2 (11.00 and 12.50) play; the later seasons are not released
         }
     };
 
@@ -173,13 +176,9 @@ public static class SeasonCatalog
             Description = description,
             Dates = dates,
             Features = features,
-#if DEV_BUILD
+            // Chapter 2 Seasons 1 and 2 (11.00, 12.50) play on the Erbium match server like Chapter 1; the later
+            // Chapter 2 seasons stay off (released=false disables Play and every launch path for them).
             IsReleased = released,
-#else
-            // Public releases: Chapter 2 seasons are dev-only (not finished / crash), so they can't be played -
-            // IsReleased=false disables Play and every launch path for them.
-            IsReleased = chapter >= 2 ? false : released,
-#endif
             BuildVersion = BuildVersionFor(chapter, code),
 #if DEV_BUILD
             AlternateBuildVersions = chapter == 1 && code == "2" ? new[] { "2.5" } : Array.Empty<string>(),

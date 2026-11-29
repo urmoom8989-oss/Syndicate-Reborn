@@ -1245,7 +1245,7 @@
                                         <ImageBrush ImageSource="Assets/chapter-1-bg.png" Stretch="UniformToFill" />
                                     </Button.Background>
                                 </Button>
-                                <Button Grid.Column="2" Style="{StaticResource OgNewsCard}" Content="CHAPTER 2 - IN DEVELOPMENT" Tag="Read More"
+                                <Button Grid.Column="2" Style="{StaticResource OgNewsCard}" Content="CHAPTER 2 - SEASONS 1 AND 2" Tag="Read More"
                                         Command="{Binding OpenChapterCommand}" CommandParameter="2" AutomationProperties.Name="Chapter 2">
                                     <Button.Background>
                                         <ImageBrush ImageSource="Assets/chapter-2-bg.png" Stretch="UniformToFill" />
