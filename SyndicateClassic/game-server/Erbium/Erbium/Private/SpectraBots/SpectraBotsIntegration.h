@@ -158,6 +158,8 @@ namespace SpectraBots
     // as tuned for Season 3, in every supported season including Pre-season and Season 1. Looting and
     // unstick tuning stay on TacticalBotSeason().
     inline bool BuildFightSeason(){return TacticalBotSeason() || SharedBotSeason();}
+    // Team Rumble and 50v50: big teams, where most bot teammates go their own way.
+    inline bool BigTeamMode(){const std::wstring P=FConfiguration::Playlist;return P.find(L"Playlist_50v50")!=std::wstring::npos || P.find(L"Playlist_Respawn_")!=std::wstring::npos;}
     inline bool FiftyTeamMode(){return VersionInfo.FortniteVersion>=4 && VersionInfo.FortniteVersion<5 && std::wstring(FConfiguration::Playlist).find(L"Playlist_50v50")!=std::wstring::npos;}
     inline bool FiftyWaitForApproach(float Distance,float Previous,float SecondsLeft){return Distance>18000.f && (Previous<0 || Distance<Previous) && SecondsLeft>8.f;}
     inline bool FiftyLandingZone(FVector& Center,float& Radius){
@@ -307,6 +309,7 @@ namespace SpectraBots
         int FillOriginalTeam=-1;
         int AimSkill=-1; // teammate bots: decisions/building run at Hard (Skill=3), aim and reactions stay at this tier
         bool Season5FollowingHuman=false;
+        int FollowsHuman=-1; // a bot on a real player's team: 1 stays with them, 0 goes its own way (TeammateFollows)
         int Skill=-1,CombatWalls=0;float SkillBuildWait=0;
         int Style=-1; // Phase 8 playstyle (BotStyle), assigned once alongside Skill. Shapes WHEN a bot
                       // presses, disengages and third-parties - not its mechanics - so two same-tier bots feel different.
@@ -554,6 +557,18 @@ namespace SpectraBots
         if(Net)for(auto C:Net->ClientConnections){auto PC=C?C->PlayerController:nullptr;auto PS=PC?(AFortPlayerStateAthena*)PC->PlayerState:nullptr;
             if(PS && !PS->bActorIsBeingDestroyed && PS->TeamIndex==B.State->TeamIndex && (PC->IsInAircraft() || (PC->MyFortPawn && !PC->MyFortPawn->bActorIsBeingDestroyed && (PC->MyFortPawn->GetHealth()>0 || PC->MyFortPawn->IsDBNO()))))return PC;}
         return nullptr;
+    }
+
+    // Whether a bot on a real player's team stays with that player after landing, decided once per bot: 45 in 100 do
+    // and the rest split up to loot and fight on their own; in Team Rumble and 50v50 only 15 in 100 stay. Every bot
+    // teammate still drops with the player and still revives them.
+    inline bool TeammateFollows(Bot& B){
+        if(B.FollowsHuman<0){
+            const int Chance=BigTeamMode()?15:45;
+            B.FollowsHuman=rand()%100<Chance?1:0;
+            AppendBotLog(B.FollowsHuman?"squad: this teammate stays with the player\n":"squad: this teammate splits up from the player\n");
+        }
+        return B.FollowsHuman==1;
     }
 
     inline std::unordered_set<AActor*> BotPawns;
@@ -9815,6 +9830,8 @@ if(GetEnvironmentVariableW(L"TILTED_KNOCK_VISIBILITY_TEST",nullptr,0) && B.Bleed
         if(!B.HasGun && B.InitialLootTime>0){B.Regrouping=false;return false;}
         if(auto Human=HumanSquadLeader(B)){
             auto Pawn=Human->MyFortPawn;
+            // A teammate that split up does not regroup, with the player or with the other bots, while the player is up.
+            if(Pawn && !Human->IsInAircraft() && !TeammateFollows(B)){B.Regrouping=false;return false;}
             if(Pawn && !Pawn->IsDBNO() && Pawn->GetHealth()>0 && !Human->IsInAircraft()){
                 auto Destination=Pawn->K2_GetActorLocation();float Angle=float((&B-Bots.data())%8)*.785398f;
                 Destination.X+=cos(Angle)*450;Destination.Y+=sin(Angle)*450;
