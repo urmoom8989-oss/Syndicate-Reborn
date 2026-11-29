@@ -467,7 +467,7 @@ static SyndicateRemadePools& SyndicateRemadeGuns()
 static UObject* SyndicateNearestRarity(const std::vector<UObject*>& Pool, UObject* Original)
 {
     if (Pool.empty()) return nullptr;
-    const int Want = std::max(0, SyndicateItemRarity(Original));
+    const int Rarity = SyndicateItemRarity(Original), Want = Rarity > 0 ? Rarity : 0; // not std::max: windows.h defines max
     int BestGap = 99; std::vector<UObject*> Near;
     for (auto Def : Pool)
     {
