@@ -1123,7 +1123,8 @@ namespace {
     //      (FrontEndPlaylistData / PlaylistOverrides), every field with its value;
     //   B. the playlist, matchmaking and content page types this build has, with their fields;
     //   C. the mode screen's widgets that exist now (open the game mode screen first) and what each one holds;
-    //   D. live content page objects (the backend's playlistinformation) and the loaded playlists' display fields.
+    //   D. live content page objects (the backend's playlistinformation) and the loaded playlists' display fields;
+    //   E. sound: the hearing settings, sound mixes and sound class volumes (Visualize Sound Effects mutes Season 5).
     // Nothing is called or changed: it only reads the game's own reflection data and values. Builds from 12.10 on
     // keep their fields elsewhere (FField) and only get the header.
     bool LmRead(const void* At, void* Out, size_t Size) { __try { memcpy(Out, At, Size); return true; } __except (1) { return false; } }
@@ -1239,7 +1240,7 @@ namespace {
         LmLine("== A. game instance %s: playlist fields and their values ==", LmObjectText(Instance).c_str());
         if (Instance) LmFields((const UStruct*)StoreSafeClass(Instance), (const uint8*)Instance, 3, "  ", PlaylistWords, true);
 
-        static const char* const TypeWords[] = { "Playlist", "Matchmaking", "Subgame", "ModeSelect", "GameModeTile", "CMS", nullptr };
+        static const char* const TypeWords[] = { "Playlist", "Matchmaking", "Subgame", "ModeSelect", "GameModeTile", "CMS", "HearingAccess", "SoundIndicator", "SoundVisual", nullptr };
         static const char* const WidgetWords[] = { "Playlist", "Matchmaking", "GameMode", "Subgame", "ModeSelect", "Tile", nullptr };
         static const char* const InfoWords[] = { "PlaylistInfo", "CMS", "Subgame", "ContentPage", nullptr };
         static const char* const PlaylistFieldWords[] = { "Image", "Category", "Display", "Priority", "Default", "Visible", "Limited",
@@ -1303,8 +1304,34 @@ namespace {
             LmLine("%s  %s", Cls.c_str(), UiPath(Obj).c_str());
             LmFields((const UStruct*)StoreSafeClass(Obj), (const uint8*)Obj, 1, "    ", PlaylistFieldWords, true);
         }
+        // E. Sound with Visualize Sound Effects on: seasons whose FortRuntimeOptions has no mute-instead flag (Season 5)
+        // mute the game some other way. The sound mixes and sound classes the game has now, and its hearing settings.
+        static const char* const HearingWords[] = { "Hearing", "Visualiz", "SoundIndicator", "Sound", "Audio", "Volume", "Mute", "Spatial", nullptr };
         LmLine("");
-        LmLine("=== end: %d types, %d widgets, %d content objects, %d playlists ===", Types, Widgets, Infos, Lists);
+        LmLine("== E. sound: hearing settings, sound mixes and sound class volumes ==");
+        for (const char* Name : { "FortGameUserSettings", "FortRuntimeOptions", "FortClientSettingsRecord", "FortLocalPlayer" }) {
+            const UClass* C = FindClass(Name);
+            if (!C) { LmLine("%s: not in this build", Name); continue; }
+            const UObject* Live = StoreFindLiveOf(C);
+            const UObject* Obj = Live ? Live : LibDefaultRead(C);
+            LmLine("%s %s", Live ? "live" : "default object of", LmObjectText(Obj).c_str());
+            if (Obj) LmFields((const UStruct*)C, (const uint8*)Obj, 1, "    ", HearingWords, true);
+        }
+        int Mixes = 0, Classes = 0;
+        for (int i = 0; i < N && (Mixes < 60 || Classes < 120); ++i) {
+            const UObject* Obj = TUObjectArray::GetObjectByIndex(i);
+            if (!Obj || !StoreSafeClass(Obj) || (Obj->ObjectFlags & 0x10)) continue;
+            const std::string Cls = UiClassName(Obj);
+            if (Cls == "SoundMix" && Mixes < 60) { ++Mixes; LmLine("SoundMix %s", UiPath(Obj).c_str()); LmFields((const UStruct*)StoreSafeClass(Obj), (const uint8*)Obj, 2, "    ", nullptr, false); }
+            else if (Cls == "SoundClass" && Classes < 120) {
+                ++Classes;
+                const uint32 PropsOff = Obj->GetOffset("Properties");
+                float Volume = -1.f; if (PropsOff != uint32(-1)) LmRead((const uint8*)Obj + PropsOff, &Volume, 4); // FSoundClassProperties.Volume is first
+                LmLine("SoundClass %s volume=%g", UiPath(Obj).c_str(), double(Volume));
+            }
+        }
+        LmLine("");
+        LmLine("=== end: %d types, %d widgets, %d content objects, %d playlists, %d sound mixes, %d sound classes ===", Types, Widgets, Infos, Lists, Mixes, Classes);
         fclose(LmOut); LmOut = nullptr;
         char Done[128]; snprintf(Done, sizeof(Done), "lobby modes: written to lobby-modes-%.2f.txt (%d mode screen widgets)", double(VersionInfo.FortniteVersion), Widgets);
         Log(Done);
