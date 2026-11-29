@@ -158,8 +158,8 @@ namespace SpectraBots
     // as tuned for Season 3, in every supported season including Pre-season and Season 1. Looting and
     // unstick tuning stay on TacticalBotSeason().
     inline bool BuildFightSeason(){return TacticalBotSeason() || SharedBotSeason();}
-    // Team Rumble and 50v50: big teams, where most bot teammates go their own way.
-    inline bool BigTeamMode(){const std::wstring P=FConfiguration::Playlist;return P.find(L"Playlist_50v50")!=std::wstring::npos || P.find(L"Playlist_Respawn_")!=std::wstring::npos;}
+    // Team Rumble, 50v50 and Final Fight (teams of 20): big teams, where most bot teammates go their own way.
+    inline bool BigTeamMode(){const std::wstring P=FConfiguration::Playlist;return P.find(L"Playlist_50v50")!=std::wstring::npos || P.find(L"Playlist_Respawn_")!=std::wstring::npos || P.find(L"Playlist_Final_")!=std::wstring::npos;}
     inline bool FiftyTeamMode(){return VersionInfo.FortniteVersion>=4 && VersionInfo.FortniteVersion<5 && std::wstring(FConfiguration::Playlist).find(L"Playlist_50v50")!=std::wstring::npos;}
     inline bool FiftyWaitForApproach(float Distance,float Previous,float SecondsLeft){return Distance>18000.f && (Previous<0 || Distance<Previous) && SecondsLeft>8.f;}
     inline bool FiftyLandingZone(FVector& Center,float& Radius){

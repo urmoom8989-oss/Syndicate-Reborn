@@ -29,6 +29,11 @@ export const MODES = Object.freeze({
  foodfight:{playlist:'Playlist_Barrier_16'},
  floorislava:{playlist:'Playlist_Fill_Solo'}, // Season 8's Floor Is Lava in Solo (not the Team Rumble Lava playlist)
  arenaduos:{playlist:'Playlist_ShowdownAlt_Duos'},
+ // Season 4's own limited-time modes (the 4.5 game files list them; 8.50, 9.40 and 10.40 have them too).
+ flyexplosives:{playlist:'Playlist_FlyExplosives_Squads'}, // 5.10's Fly Explosives: squads, explosives and jetpacks
+ finalfight:{playlist:'Playlist_Final_20'}, // 4.4's Final Fight: Teams of 20
+ groundgame:{playlist:'Playlist_Ground_Solo'},
+ scoreroyale:{playlist:'Playlist_Score_Solo'},
  playground:{playlist:'Playlist_Playground'}, creative:{playlist:'Playlist_PlaygroundV2'}, stw:{playlist:null},
 });
 // Limited-time modes and the builds whose game files have their playlist (launcher Services/SeasonModes.cs keeps the
@@ -51,13 +56,17 @@ const LTM = {
  foodfight:since('7.40'),
  floorislava:since('8.50'), // Playlist_Fill_Solo: 8.50, 9.40 and 10.40 all list it
  arenaduos:[...since('8.50'),'12.50'],
+ flyexplosives:since('4.5'),
+ finalfight:since('4.5'),
+ groundgame:since('4.5'),
+ scoreroyale:since('4.5'),
 };
 // Seasons 4 and 5 do not have every older playlist: Epic took some out and put them back later. The game lists its
 // playlists at startup ("Adding Playlist:" in the game log), and these are missing from those lists (4.5 and 5.10 logs,
 // November 2026). Launcher Services/SeasonModes.cs keeps the same list.
 const NOT_IN_FILES = {
  '4.5':['gauntlet','solidgold','blitz','snipers','close'],
- '5.10':['gauntlet','solidgold','blitz','snipers','close','highexplosives'],
+ '5.10':['gauntlet','solidgold','blitz','snipers','close','highexplosives','finalfight','groundgame','scoreroyale'],
 };
 // Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.
 const PLAYGROUND = new Set(since('4.5'));
@@ -178,4 +187,5 @@ export function lobbyTiles(build,{builds=saved(),layouts=savedLayouts(),env=proc
  return shown.map(m=>({mode:m,playlist:MODES[m].playlist,enabled:enabled.includes(m),isDefault:m===def,row:rowOf(m),
   badge:['new','limited'].includes(lower(badges[m]))?lower(badges[m]):''}));
 }
-export const modeName = mode => ({solo:'Solo',duo:'Duos',squad:'Squads',arenasolo:'Arena',['50v50']:'50v50',playground:'Playground',creative:'Creative',stw:'Save the World'})[mode]||mode;
+export const modeName = mode => ({solo:'Solo',duo:'Duos',squad:'Squads',arenasolo:'Arena',['50v50']:'50v50',playground:'Playground',creative:'Creative',stw:'Save the World',
+ flyexplosives:'Fly Explosives',finalfight:'Final Fight',groundgame:'Ground Game',scoreroyale:'Score Royale'})[mode]||mode;

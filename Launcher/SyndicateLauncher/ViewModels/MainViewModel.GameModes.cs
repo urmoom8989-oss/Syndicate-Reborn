@@ -55,6 +55,10 @@ public sealed class GameModeToggle : ViewModelBase
         ["foodfight"] = ("F59E0B", "7C2D12", "\uE716", "PIZZA VS BURGER"),
         ["floorislava"] = ("FF5A1F", "5C0A0A", "\uE945", "RISING LAVA"),
         ["arenaduos"] = ("8B5CF6", "2E1065", "\uE716", "HYPE AND DIVISIONS"),
+        ["flyexplosives"] = ("3DA5FF", "0B3A6B", "\uE945", "JETPACKS AND EXPLOSIVES"),
+        ["finalfight"] = ("FFB020", "6B3A00", "\uE716", "TEAMS OF 20"),
+        ["groundgame"] = ("8FBF3F", "2E4A10", "\uE945", "FEWER MATERIALS"),
+        ["scoreroyale"] = ("22C55E", "0B4A23", "\uE734", "FIRST TO THE SCORE"),
         ["stw"] = ("F5B92E", "7A4A08", "", "PVE"),
     };
     private static readonly Dictionary<string, Brush> ArtBrushes = new();

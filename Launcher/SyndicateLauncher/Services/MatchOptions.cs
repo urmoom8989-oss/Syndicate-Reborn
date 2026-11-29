@@ -18,6 +18,7 @@ public sealed record MatchOptions(int MinimumBots, int MaximumBots, bool EditOnR
     public string Playlist { get; init; } = "solo";
     public static readonly string[] Playlists = { "solo", "duo", "squad", "50v50", "playground", "arenasolo", "creative", "intro",
         "gauntlet", "solidgold", "blitz", "snipers", "close", "highexplosives", "disco", "teamrumble", "foodfight", "floorislava", "arenaduos",
+        "flyexplosives", "finalfight", "groundgame", "scoreroyale",
         // A Save the World match server (Seasons 2 and up): the backend asks for one when a mission is picked.
         "stw" };
     /// <summary>The mode id for a TILTED_PLAYLIST value: a limited-time playlist name back to its id, anything else as is.
@@ -64,6 +65,10 @@ public sealed record MatchOptions(int MinimumBots, int MaximumBots, bool EditOnR
         "foodfight" => "Food Fight",
         "floorislava" => "Floor Is Lava",
         "arenaduos" => "Arena Duos",
+        "flyexplosives" => "Fly Explosives",
+        "finalfight" => "Final Fight",
+        "groundgame" => "Ground Game",
+        "scoreroyale" => "Score Royale",
         _ => "Solo"
     };
     public static MatchOptions Parse(string? text, bool editOnRelease)
