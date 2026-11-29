@@ -26,7 +26,7 @@ wss.on('connection', async (ws,request) => {
     const id=new URL(request.url,'http://localhost').searchParams.get('ticket');
     const ticket=playlists.readTicket(id);
     if(!ticket){ws.close(1008,'A playlist matchmaking ticket is required');return;}
-    let played=false;
+    let played=false,waited=false;
     if (ws.protocol.toLowerCase().includes("xmpp")) {
         return ws.close();
     }
@@ -73,7 +73,8 @@ wss.on('connection', async (ws,request) => {
             "payload": {
                 "ticketId": ticketId,
                 "queuedPlayers": 0,
-                "estimatedWaitSec": 0,
+                // How long the match server still needs to load (playlists.estimateWait), not always 0.
+                "estimatedWaitSec": playlists.estimateWait(ticket.id),
                 "status": {},
                 "state": "Queued"
             },
@@ -88,7 +89,8 @@ wss.on('connection', async (ws,request) => {
         const error=playlists.ticketError(ticket.id);if(error){ws.close(1013,require('./startup-errors.cjs').publicReason(error));return;}
         if(Date.now()>deadline){ws.close(1013,'Match server not ready; please retry');return;}
         // Polled every 250 ms (was 500), so a match that finishes loading while the player waits is joined at once.
-        if(!await playlists.ticketReady(ticket.id)){Queued();timers.push(setTimeout(WaitForHost,250));return;}
+        if(!await playlists.ticketReady(ticket.id)){waited=true;Queued();timers.push(setTimeout(WaitForHost,250));return;}
+        if(waited&&!ticket.host){waited=false;playlists.noteServerReady(ticket.build||'4.5');}
         SessionAssignment();timers.push(setTimeout(Join,150));
     }
     function SessionAssignment() {

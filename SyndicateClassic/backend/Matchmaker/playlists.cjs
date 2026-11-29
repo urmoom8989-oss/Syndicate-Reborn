@@ -98,5 +98,32 @@ function reserveRemote(mode,accountId,host,remoteTicket,dir=runtime,build=select
 async function ticketReady(id,dir=runtime){const t=readTicket(id,dir);if(!t)return false;if(!t.host)return ready(id,dir);try{const r=await fetch('http://'+t.host+':3552/playlist/status/'+t.remoteTicket,{signal:AbortSignal.timeout(3000)});const s=await r.json();return r.ok&&s.ready&&s.mode===t.mode&&(s.build||'4.5')===(t.build||'4.5');}catch{return false;}}
 async function releaseTicket(id,played,dir=runtime){const t=readTicket(id,dir);if(t?.host)try{await fetch('http://'+t.host+':3552/playlist/release/'+t.remoteTicket,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({played}),signal:AbortSignal.timeout(3000)});}catch{}release(id,played,dir);}
 function release(id,played,dir=runtime){const t=readTicket(id,dir);if(!t)return;t.reservedUntil=played?Date.now()+90000:0;if(played)t.assignedPid=hostStatus(dir)?.Pid;write(ticketPath(id,dir),t);}
+// The wait shown in the game's queue (estimatedWaitSec): how long the match server for this ticket still needs to
+// load. Learned per build from how long servers took to become joinable after they started (host-start-times.json,
+// the last 5 starts); before any start was seen, 45 seconds. 0 once the server for the ticket is up.
+const START_TIMES='host-start-times.json';
+function startTimes(dir){const v=read(path.join(dir,START_TIMES));return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}
+function typicalStart(build,dir=runtime){const list=startTimes(dir)[build];return Array.isArray(list)&&list.length?list.reduce((a,b)=>a+b,0)/list.length:45;}
+function serverStarted(state){const ms=Number(state?.Started)/10000-62135596800000;return Number.isFinite(ms)?ms:null;}
+// Called when a waiting ticket's server became joinable: remembers how long that server took from its start.
+function noteServerReady(build,dir=runtime,now=Date.now()){
+ const state=read(path.join(dir,'server.json'));if(!state||(state.Build||'4.5')!==build)return;
+ const started=serverStarted(state);if(started===null)return;const secs=(now-started)/1000;if(!(secs>3&&secs<900))return;
+ const all=startTimes(dir);all[build]=(Array.isArray(all[build])?all[build]:[]).concat(Math.round(secs)).slice(-5);
+ try{write(path.join(dir,START_TIMES),all);}catch{}
+}
+function estimateWait(id,dir=runtime,now=Date.now()){
+ const t=readTicket(id,dir);if(!t)return 0;const build=t.build||'4.5',typical=typicalStart(build,dir);
+ if(!t.host){
+  const live=hostStatus(dir,now);if(live&&live.Mode===t.mode&&live.Build===build)return 0;
+  const state=read(path.join(dir,'server.json'));
+  if(state&&state.Mode===t.mode&&(state.Build||'4.5')===build){
+   let alive=false;try{process.kill(state.Pid,0);alive=true;}catch{}
+   const started=serverStarted(state);if(alive&&started!==null)return Math.max(3,Math.round(typical-(now-started)/1000));
+  }
+ }
+ // The server for this playlist has not started yet (a running one for another playlist stops first).
+ return Math.round(typical+5);
+}
 function ticketError(id,dir=runtime){const t=readTicket(id,dir),e=read(path.join(dir,'playlist-error.json'));return t && e?.Id===t.requestId?e.Message:null;}
-module.exports={hostPort,prewarm,modeFromName,selectedBuild,requireBuild,ticketError,reserveRemote,ticketReady,releaseTicket,runtime,read,write,playlistMode,playlistNames,hostStatus,reserve,readTicket,ticketPath,ready,release};
+module.exports={estimateWait,noteServerReady,typicalStart,hostPort,prewarm,modeFromName,selectedBuild,requireBuild,ticketError,reserveRemote,ticketReady,releaseTicket,runtime,read,write,playlistMode,playlistNames,hostStatus,reserve,readTicket,ticketPath,ready,release};
