@@ -52,6 +52,13 @@ const LTM = {
  floorislava:since('8.50'), // Playlist_Fill_Solo: 8.50, 9.40 and 10.40 all list it
  arenaduos:[...since('8.50'),'12.50'],
 };
+// Seasons 4 and 5 do not have every older playlist: Epic took some out and put them back later. The game lists its
+// playlists at startup ("Adding Playlist:" in the game log), and these are missing from those lists (4.5 and 5.10 logs,
+// November 2026). Launcher Services/SeasonModes.cs keeps the same list.
+const NOT_IN_FILES = {
+ '4.5':['gauntlet','solidgold','blitz','snipers','close'],
+ '5.10':['gauntlet','solidgold','blitz','snipers','close','highexplosives'],
+};
 // Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.
 const PLAYGROUND = new Set(since('4.5'));
 const ORDER = Object.keys(MODES);
@@ -65,7 +72,7 @@ export function availableModes(build){
  if(!KNOWN.has(build))return [];
  const list=[...BR];
  if(ARENA.has(build))list.push('arenasolo');
- for(const [mode,builds] of Object.entries(LTM))if(builds.includes(build))list.push(mode);
+ for(const [mode,builds] of Object.entries(LTM))if(builds.includes(build)&&!NOT_IN_FILES[build]?.includes(mode))list.push(mode);
  if(PLAYGROUND.has(build))list.push('playground');
  if(CREATIVE.has(build))list.push('creative');
  list.push('stw');

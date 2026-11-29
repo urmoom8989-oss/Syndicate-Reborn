@@ -13,10 +13,12 @@ test('Creative is offered from Season 7, Arena from Season 8, 50v50 and Playgrou
   for (const b of ['7.40', '8.50', '9.40', '10.40', '11.00', '12.50']) assert.ok(availableModes(b).includes('creative'), b);
   assert.equal(availableModes('7.40').includes('arenasolo'), false);
   assert.ok(availableModes('8.50').includes('arenasolo'));
-  assert.deepEqual(availableModes('4.5'), ['solo', 'duo', 'squad', '50v50', 'gauntlet', 'solidgold', 'blitz', 'snipers', 'close', 'highexplosives', 'playground', 'stw']);
-  // A limited-time mode stays in every later season (their playlists are still in the game), never earlier ones.
+  // Seasons 4 and 5 only offer the playlists their game files list at startup ("Adding Playlist:" in their logs).
+  assert.deepEqual(availableModes('4.5'), ['solo', 'duo', 'squad', '50v50', 'highexplosives', 'playground', 'stw']);
+  assert.deepEqual(availableModes('5.10'), ['solo', 'duo', 'squad', '50v50', 'playground', 'stw']);
+  // Otherwise a limited-time mode stays in every later season (their playlists are still in the game), never earlier ones.
   for (const b of ['6.20', '7.40', '8.50', '9.40', '10.31', '10.40']) assert.ok(availableModes(b).includes('50v50'), b);
-  for (const b of ['5.10', '6.20', '7.40', '8.50', '9.40', '10.40']) assert.ok(availableModes(b).includes('gauntlet'), b);
+  for (const b of ['6.20', '7.40', '8.50', '9.40', '10.40']) assert.ok(availableModes(b).includes('gauntlet'), b);
   for (const b of ['5.10', '7.40', '8.50', '10.40']) assert.ok(availableModes(b).includes('playground'), b);
   assert.deepEqual(availableModes('10.40'), ['solo', 'duo', 'squad', 'arenasolo', '50v50', 'gauntlet', 'solidgold', 'blitz', 'snipers', 'close',
     'highexplosives', 'disco', 'teamrumble', 'foodfight', 'floorislava', 'arenaduos', 'playground', 'creative', 'stw']);

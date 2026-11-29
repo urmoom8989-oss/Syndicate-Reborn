@@ -98,8 +98,13 @@ app.get("/content/api/pages/*", async (req, res) => {
   }
   // Pictures chosen in the launcher's lobby editor go on the game's mode tiles, served by this backend. The link ends
   // in the picture's own extension (.png, .jpg), as Epic's picture links do.
+  // Season 5 never asked for a picture at this backend's own address (http://127.0.0.1:3551), so it gets an
+  // https link on an Epic content host instead. It never leaves the PC: the game's redirect (cobalt) sends every
+  // *.ol.epicgames.com request to this backend, path kept, as it does for these content pages themselves.
   const pictures=modeImages(clientBuild(req.headers['user-agent']));
+  const EPIC_HOST_PICTURES=new Set(['5.10']);
   const pictureLink=(base,build,p)=>{let stamp=0;try{stamp=Math.round(fs.statSync(p.file).mtimeMs);}catch{}
+    if(EPIC_HOST_PICTURES.has(build))base='https://fortnitecontent-website-prod07.ol.epicgames.com';
     return `${base}/syndicate/modeimage/${encodeURIComponent(build)}/${p.mode}${path.extname(p.file).toLowerCase()}?v=${stamp}`;};
   if(!pictures.length)return res.json(Contentpages);
   const tileHost=String(req.socket.localAddress||'127.0.0.1').replace(/^::ffff:/,'');

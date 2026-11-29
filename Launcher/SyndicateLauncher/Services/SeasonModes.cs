@@ -70,6 +70,14 @@ public static class SeasonModes
             ["floorislava"] = ("Playlist_Fill_Solo", Since("8.50")), // the solo Floor Is Lava playlist, not Team Rumble Lava (Playlist_Respawn_20_Lava)
             ["arenaduos"] = ("Playlist_ShowdownAlt_Duos", Since("8.50", "12.50")),
         };
+    /// <summary>Seasons 4 and 5 do not have every older playlist: Epic took some out and put them back later. These are
+    /// missing from the playlists the game lists at startup ("Adding Playlist:" in the 4.5 and 5.10 game logs). Same
+    /// list as NOT_IN_FILES in the backend's Utils/syndicateSeasonModes.js.</summary>
+    private static readonly Dictionary<string, string[]> NotInFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["4.5"] = new[] { "gauntlet", "solidgold", "blitz", "snipers", "close" },
+        ["5.10"] = new[] { "gauntlet", "solidgold", "blitz", "snipers", "close", "highexplosives" },
+    };
     /// <summary>Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.</summary>
     private static readonly HashSet<string> PlaygroundBuilds = new(Since("4.5"), StringComparer.OrdinalIgnoreCase);
     private static readonly HashSet<string> ArenaBuilds = new(StringComparer.OrdinalIgnoreCase) { "8.50", "9.40", "10.31", "10.40", "11.00", "12.50" };
@@ -89,7 +97,8 @@ public static class SeasonModes
         var list = new List<string>(BattleRoyale);
         if (ArenaBuilds.Contains(build!)) list.Add("arenasolo");
         foreach (var (mode, ltm) in LimitedTime)
-            if (Array.IndexOf(ltm.Builds, build) >= 0) list.Add(mode);
+            if (Array.IndexOf(ltm.Builds, build) >= 0
+                && !(NotInFiles.TryGetValue(build!, out var missing) && Array.IndexOf(missing, mode) >= 0)) list.Add(mode);
         if (PlaygroundBuilds.Contains(build!)) list.Add("playground");
         if (CreativeBuilds.Contains(build!)) list.Add("creative");
         list.Add("stw");
