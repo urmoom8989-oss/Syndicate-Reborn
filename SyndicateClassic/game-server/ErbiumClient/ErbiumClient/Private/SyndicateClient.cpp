@@ -129,6 +129,23 @@ namespace {
         if (!Fn.Call(&Params)) return nullptr;
         return Params.ReturnValue;
     }
+    // The game's world (the viewport's) has been the same one for Ms milliseconds. The game pumps window messages while
+    // it loads a map, so the message ticks also run inside the engine's own LoadMap (at startup: frame 0). Creating
+    // objects or calling game functions there broke Season 5: the Save the World locker failed part-way and the game
+    // later crashed in garbage collection ("Unexpected concurency while adding new object", or faults the moment the
+    // game mode screen opened, which stayed empty). Each caller keeps its own WorldSettle.
+    struct WorldSettle { const UObject* Seen = nullptr; ULONGLONG Since = 0; };
+    const UObject* ViewportWorld() {
+        auto Engine = UEngine::GetEngine();
+        auto Viewport = Engine ? Engine->GameViewport : nullptr;
+        return Viewport ? (const UObject*)Viewport->World : nullptr;
+    }
+    bool WorldSettled(WorldSettle& S, ULONGLONG Ms) {
+        const UObject* World = ViewportWorld();
+        if (!World) { S.Seen = nullptr; return false; }
+        if (World != S.Seen) { S.Seen = World; S.Since = GetTickCount64(); return false; }
+        return GetTickCount64() - S.Since >= Ms;
+    }
     // Whether LibSpawnObject can run yet (GameplayStatics has its default object).
     bool LibSpawnReady() {
         static LibFunction Fn; if (!Fn) Fn = FindLibFunction("GameplayStatics", "SpawnObject");
@@ -2730,6 +2747,7 @@ namespace {
         static bool Told = false;
         auto Console = View->ViewportConsole;
         if (!Console) {
+            static WorldSettle Settle; if (!WorldSettled(Settle, 3000)) return; // not while a map is still loading
             const UClass* Class = Engine->ConsoleClass;
             if (!Class) Class = FindClass("Console");
             if (!Class || !FindLibFunction("GameplayStatics", "SpawnObject")) { State = -1; Log("console: this build has no console class or SpawnObject; console off"); return; }

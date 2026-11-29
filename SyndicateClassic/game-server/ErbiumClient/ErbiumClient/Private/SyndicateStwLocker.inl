@@ -335,7 +335,8 @@
     }
     void StwReleaseForExitSafe() { __try { StwReleaseForExit(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
     // A crash inside the tick (caught by SyndicateClient.cpp) used to switch the heroes off for the whole game. It
-    // happens when the lobby is still loading (4.5 and 5.10 hit it on most starts), so try again a little later.
+    // happened while the game was still loading (4.5 and 5.10 hit it on most starts; StwLobbySettled now waits for the
+    // lobby), so try again a little later.
     // While filling (stage 1) the hero that failed is already marked done, so the next tick carries on with the rest.
     int StwFailures = 0;
     void StwLockerFailed() {
@@ -345,8 +346,18 @@
         StwNextTry = GetTickCount64() + 3000;
         if (StwFailures == 1) Log("stw locker: error while the game was still loading; trying again");
     }
+    // The lobby (Frontend) has been the game's world for 3 seconds (WorldSettled). This tick also ran inside the engine's
+    // own LoadMap at startup; registering there failed part-way on 5.10 ("error while the game was still loading") and
+    // Season 5 then crashed in garbage collection.
+    bool StwLobbySettled() {
+        static WorldSettle Settle;
+        const UObject* World = ViewportWorld();
+        if (!World || StwLower(StoreObjectName(World)).find("frontend") == std::string::npos) { Settle.Seen = nullptr; return false; }
+        return WorldSettled(Settle, 3000);
+    }
     void StwLockerTick() {
         if (!StwBuild()) { StwStage = -1; return; }
+        if (StwStage == 0 && !StwLobbySettled()) return;
         if (StwStage == 0) { if (GetTickCount64() < StwNextTry) return; StwNextTry = GetTickCount64() + 500; StwRegister(); }
         else if (StwStage == 1) { if (GetTickCount64() < StwNextTry) return; StwFill(); }
     }
