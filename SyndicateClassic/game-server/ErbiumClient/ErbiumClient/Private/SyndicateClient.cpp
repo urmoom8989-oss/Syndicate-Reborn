@@ -3234,6 +3234,10 @@ namespace {
 // there, with client-checkout-only-<pid>.txt, for the STORE tab's V-Bucks checkout: then only the checkout hooks
 // start (no SDK, no message hook, no redirect guard, no fault breadcrumbs).
 namespace {
+    // Diagnostic switch: %LOCALAPPDATA%\ProjectTilted\client-off.txt whose first line is "off" loads this module with
+    // nothing started (no hooks, no threads but the one that writes this line), to tell whether a problem in the game
+    // comes from this module. Any other text, or no file, leaves it working as usual.
+    DWORD WINAPI ClientOffNote(void*) { Log("client-off.txt says off: nothing started in this game"); return 0; }
     DWORD WINAPI CheckoutOnly(void*) {
         Log("checkout-only mode (Fortnite 2.5): only the V-Bucks checkout hooks");
         for (;;) { CheckoutHooksTick(); Sleep(1000); }
@@ -3247,6 +3251,10 @@ BOOL APIENTRY DllMain(HMODULE Module, DWORD Reason, LPVOID) {
         wchar_t CheckoutFlag[64]; swprintf_s(CheckoutFlag, L"client-checkout-only-%lu.txt", GetCurrentProcessId());
         if (FlagFile(CheckoutFlag)) {
             if (auto Thread = CreateThread(nullptr, 0, CheckoutOnly, nullptr, 0, nullptr)) CloseHandle(Thread);
+            return TRUE;
+        }
+        if (ReadSmallFile(L"client-off.txt") == "off") {
+            if (auto Thread = CreateThread(nullptr, 0, ClientOffNote, nullptr, 0, nullptr)) CloseHandle(Thread);
             return TRUE;
         }
         AddVectoredExceptionHandler(1, FaultBreadcrumb);
