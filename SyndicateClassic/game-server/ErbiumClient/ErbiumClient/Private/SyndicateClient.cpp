@@ -322,6 +322,19 @@ namespace {
         std::string Out = Text; while (!Out.empty() && (Out.back() == '\n' || Out.back() == '\r' || Out.back() == ' ')) Out.pop_back();
         return Out;
     }
+    // Diagnostic switches, read once at start from the first line of %LOCALAPPDATA%\ProjectTilted\client-off.txt:
+    // words naming the parts of this module not to start ("off" = all of it; see DllMain and Start). For finding which
+    // part of it a problem in the game comes from. No file, or other words, change nothing.
+    std::string ClientOffWords;
+    bool PartOff(const char* Part) {
+        const std::string Want = Part; size_t At = 0;
+        while (At < ClientOffWords.size()) {
+            size_t End = ClientOffWords.find_first_of(" ,;", At); if (End == std::string::npos) End = ClientOffWords.size();
+            if (ClientOffWords.compare(At, End - At, Want) == 0) return true;
+            At = End + 1;
+        }
+        return false;
+    }
 
     // ---- Edit on release (every season) ----------------------------------------------------------
     // With edit-release-on.txt: hold your edit key, pick the tiles with the left mouse button, let go of the
@@ -2905,8 +2918,8 @@ namespace {
         // are saved when they are applied, not at exit, so the process ends here before that shutdown runs.
         // clean-exit-off.txt keeps the game's own shutdown.
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == WM_QUIT) CleanExit();
-        if (Code >= 0) FilterInput(reinterpret_cast<MSG*>(L));
-        if (Code >= 0 && W == PM_REMOVE) MouseCoalesce::Filter(reinterpret_cast<MSG*>(L));
+        if (Code >= 0 && !PartOff("input")) FilterInput(reinterpret_cast<MSG*>(L));
+        if (Code >= 0 && W == PM_REMOVE && !PartOff("mouse")) MouseCoalesce::Filter(reinterpret_cast<MSG*>(L));
         // The console has its own message so the other mods' ticks keep running only while they are switched on.
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == ConsoleMessage && InterlockedCompareExchange(&ConsoleDue, 0, 1) == 1)
             { __try { ConsoleTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&ConsoleDue, -1); Log("console: stopped after an error"); } }
@@ -2964,10 +2977,12 @@ namespace {
         Log("attached, waiting for the game window");
         for (int Attempt = 0; Attempt < 240 && !GameWindow; ++Attempt) { EnumWindows(FindGameWindow, 0); if (!GameWindow) Sleep(500); }
         if (!GameWindow) { Log("game window not found"); return 0; }
+        if (!ClientOffWords.empty()) Log(("client-off.txt: not starting [" + ClientOffWords + "]").c_str());
+        if (PartOff("sdk")) { Log("client-off.txt: sdk off, nothing else started"); return 0; }
         SDK::Init();
         Log("loaded (built " __DATE__ " " __TIME__ ")");
-        if (auto Thread = CreateThread(nullptr, 0, EditLoop, nullptr, 0, nullptr)) CloseHandle(Thread);
-        if (auto Thread = CreateThread(nullptr, 0, MouseHookLoop, nullptr, 0, nullptr)) CloseHandle(Thread); // physical left-button tracking for turbo build
+        if (!PartOff("edit")) if (auto Thread = CreateThread(nullptr, 0, EditLoop, nullptr, 0, nullptr)) CloseHandle(Thread);
+        if (!PartOff("mousehook")) if (auto Thread = CreateThread(nullptr, 0, MouseHookLoop, nullptr, 0, nullptr)) CloseHandle(Thread); // physical left-button tracking for turbo build
         ULONGLONG NextRead = 0;
         for (;;) {
             if (!IsWindow(GameWindow)) {
@@ -2980,13 +2995,14 @@ namespace {
                 if (!GameWindow) { Sleep(400); EnumWindows(FindGameWindow, 0); if (!GameWindow) CleanExit(); }
                 if (!GameWindow) { Sleep(1000); continue; }
             }
-            if (GetTickCount64() >= NextRead) { NextRead = GetTickCount64() + 1000; ReadSetting(); ReadStretch(); ReadTurbo(); ReadEdit(); ReadDevCamera(); ReadInputRole(); if (InputRole) HookXInput(); CheckoutHooksTick();
+            if (GetTickCount64() >= NextRead) { NextRead = GetTickCount64() + 1000; if (!PartOff("settings")) { ReadSetting(); ReadStretch(); ReadTurbo(); ReadEdit(); ReadDevCamera(); ReadInputRole(); }
+                if (InputRole && !PartOff("xinput")) HookXInput(); if (!PartOff("checkout")) CheckoutHooksTick();
                 static int AudioRound = 0; if (++AudioRound % 3 == 1) InterlockedExchange(&AudioKeepDue, 1);
-                if (MessageHook && ConsoleDue >= 0 && !FlagFile(L"console-off.txt")) { InterlockedExchange(&ConsoleDue, 1); PostMessageW(GameWindow, ConsoleMessage, 0, 0); } }
-            if (!MessageHook) MessageHook = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, GetWindowThreadProcessId(GameWindow, nullptr));
-            if (MessageHook && !MouseCoalesce::Active) { static bool Tried = false; if (!Tried) { Tried = true; Log(MouseCoalesce::Install(GetWindowThreadProcessId(GameWindow, nullptr)) ? "mouse: polling-rate merge ready (only 2000-8000 Hz mice are merged)" : "mouse: polling-rate merge off"); } }
+                if (MessageHook && ConsoleDue >= 0 && !FlagFile(L"console-off.txt") && !PartOff("console")) { InterlockedExchange(&ConsoleDue, 1); PostMessageW(GameWindow, ConsoleMessage, 0, 0); } }
+            if (!MessageHook && !PartOff("hook")) MessageHook = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, GetWindowThreadProcessId(GameWindow, nullptr));
+            if (MessageHook && !MouseCoalesce::Active && !PartOff("mouse")) { static bool Tried = false; if (!Tried) { Tried = true; Log(MouseCoalesce::Install(GetWindowThreadProcessId(GameWindow, nullptr)) ? "mouse: polling-rate merge ready (only 2000-8000 Hz mice are merged)" : "mouse: polling-rate merge off"); } }
             { static ULONGLONG NextSquad = 0, NextReport = 0; static int Reports = 0;
-              if (GetTickCount64() >= NextSquad) {
+              if (!PartOff("squad") && GetTickCount64() >= NextSquad) {
                   NextSquad = GetTickCount64() + 1000; auto V = SquadView();
                   const LONG Now = V && V->Count > 0 ? 1 : 0;
                   if (Now != SquadShared) { Reports = 0; NextReport = 0; } // report again when sharing starts or stops
@@ -2998,11 +3014,10 @@ namespace {
                       Log(L.c_str());
                   }
               } }
-            if (MessageHook && (AudioKeepDue || StwWanted() || SquadShared || WantedTimes100 > 0 || LastSet > 0.f || StretchOn || StretchSaved >= 0 || TurboOn || EditOn || ResetOn || DevCameraOn || DevAimLevel || DevFlyOn || DevFreeCamOn || DevNoRecoil || DevNoDrop || StoreInjectActive || !DevRecoilSaved.empty())) PostMessageW(GameWindow, ApplyMessage, 0, 0);
-            { static ULONGLONG NextStore = 0; if (MessageHook && GetTickCount64() >= NextStore) { NextStore = GetTickCount64() + 2000; if (!FlagFile(L"store-tab-off.txt")) PostMessageW(GameWindow, StoreTabMessage, 0, 0); } }
-            { static ULONGLONG NextLobby = 0; if (MessageHook && StwLobbyBuild() && GetTickCount64() >= NextLobby) { NextLobby = GetTickCount64() + 500; PostMessageW(GameWindow, StwLobbyMessage, 0, 0); } }
-            TurboTick();
-            DevFlyKeyTick();
+            if (MessageHook && !PartOff("apply") && (AudioKeepDue || StwWanted() || SquadShared || WantedTimes100 > 0 || LastSet > 0.f || StretchOn || StretchSaved >= 0 || TurboOn || EditOn || ResetOn || DevCameraOn || DevAimLevel || DevFlyOn || DevFreeCamOn || DevNoRecoil || DevNoDrop || StoreInjectActive || !DevRecoilSaved.empty())) PostMessageW(GameWindow, ApplyMessage, 0, 0);
+            { static ULONGLONG NextStore = 0; if (MessageHook && GetTickCount64() >= NextStore) { NextStore = GetTickCount64() + 2000; if (!FlagFile(L"store-tab-off.txt") && !PartOff("store")) PostMessageW(GameWindow, StoreTabMessage, 0, 0); } }
+            { static ULONGLONG NextLobby = 0; if (MessageHook && StwLobbyBuild() && !PartOff("stwlobby") && GetTickCount64() >= NextLobby) { NextLobby = GetTickCount64() + 500; PostMessageW(GameWindow, StwLobbyMessage, 0, 0); } }
+            if (!PartOff("turbo")) { TurboTick(); DevFlyKeyTick(); }
             Sleep(DevCameraOn || DevAimLevel || DevFlyOn ? 6 : 16); // Dev Console markers: sample the game more often so they keep up
         }
     }
@@ -3253,12 +3268,13 @@ BOOL APIENTRY DllMain(HMODULE Module, DWORD Reason, LPVOID) {
             if (auto Thread = CreateThread(nullptr, 0, CheckoutOnly, nullptr, 0, nullptr)) CloseHandle(Thread);
             return TRUE;
         }
-        if (ReadSmallFile(L"client-off.txt") == "off") {
+        ClientOffWords = ReadSmallFile(L"client-off.txt");
+        if (PartOff("off")) {
             if (auto Thread = CreateThread(nullptr, 0, ClientOffNote, nullptr, 0, nullptr)) CloseHandle(Thread);
             return TRUE;
         }
-        AddVectoredExceptionHandler(1, FaultBreadcrumb);
-        if (auto Thread = CreateThread(nullptr, 0, RedirectGuard, nullptr, 0, nullptr)) CloseHandle(Thread); // first: login starts soon after launch
+        if (!PartOff("veh")) AddVectoredExceptionHandler(1, FaultBreadcrumb);
+        if (!PartOff("redirect")) if (auto Thread = CreateThread(nullptr, 0, RedirectGuard, nullptr, 0, nullptr)) CloseHandle(Thread); // first: login starts soon after launch
         if (auto Thread = CreateThread(nullptr, 0, Start, nullptr, 0, nullptr)) CloseHandle(Thread);
     }
     return TRUE;
