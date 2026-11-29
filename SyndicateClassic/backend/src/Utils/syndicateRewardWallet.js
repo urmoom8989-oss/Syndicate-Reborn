@@ -1,6 +1,7 @@
-// Syndicate Rewards: money earned by playing, $5 for every elimination and $10 for every Victory Royale (every
+// Syndicate Rewards: money earned by playing, $1 for every elimination and $2 for every Victory Royale (every
 // season, never while the Syndicate menu is on; syndicateProgression.js). Matches pay these instead of V-Bucks. They
-// are spent on the V-Bucks packs in the game's STORE tab (syndicateVbucksStore.js, Routes/syndicateCheckout.js).
+// are spent on the V-Bucks packs and bundles in the game's STORE tab (syndicateVbucksStore.js, syndicateStoreBundles.js,
+// Routes/syndicateCheckout.js).
 // Kept in cents, account-wide, on common_core next to the V-Bucks wallet.
 export const REWARD_KEY='syndicate_reward_cents';
 export const rewardCentsFor=Object.freeze({kill:100,win:200});

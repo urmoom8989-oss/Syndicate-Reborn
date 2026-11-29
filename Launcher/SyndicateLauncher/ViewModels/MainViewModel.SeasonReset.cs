@@ -63,7 +63,9 @@ public sealed partial class MainViewModel
 {
     private bool _isSeasonResetOpen, _seasonResetBusy, _seasonResetProgress = true, _seasonResetArmed, _seasonResetUnlockAll;
     private bool _suppressSeasonResetLoad;
-    private string _seasonResetError = "", _seasonResetDone = "", _seasonResetSummary = "", _seasonResetPassNote = "";
+    private string _seasonResetError = "", _seasonResetDone = "", _seasonResetSummary = "", _seasonResetPassNote = "", _seasonResetPassStatus = "";
+    private bool _seasonResetOwnsPass, _takeBackPassArmed;
+    private ICommand? _takeBackPass;
     private int _seasonResetRemoved, _seasonResetLoaded;
     private SeasonResetChoice? _seasonResetSeason;
     private Models.Profile? _seasonResetProfile;
@@ -79,6 +81,12 @@ public sealed partial class MainViewModel
     public ICommand SelectNoPassItemsCommand => _selectNone ??= new RelayCommand(() => SelectPassItems(_ => false), () => !_seasonResetBusy);
     public ICommand ConfirmSeasonResetCommand => _confirmSeasonReset ??= new RelayCommand(() => _ = ConfirmSeasonResetAsync(), () => CanConfirmSeasonReset);
     public ICommand RestoreRemovedPassItemsCommand => _restoreRemoved ??= new RelayCommand(() => _ = RestoreRemovedAsync(), () => !_seasonResetBusy && _seasonResetRemoved > 0 && !_seasonResetUnlockAll);
+
+    public ICommand TakeBackPassCommand => _takeBackPass ??= new RelayCommand(() => _ = TakeBackPassAsync(), () => !_seasonResetBusy && _seasonResetOwnsPass && !_seasonResetUnlockAll);
+    /// <summary>Whether the season's Battle Pass is owned, and how it was bought.</summary>
+    public string SeasonResetPassStatus { get => _seasonResetPassStatus; private set => Set(ref _seasonResetPassStatus, value); }
+    public bool SeasonResetOwnsPass => _seasonResetOwnsPass;
+    public string TakeBackPassText => _takeBackPassArmed ? "CLICK AGAIN: TAKE BACK THE BATTLE PASS" : "TAKE BACK THE BATTLE PASS";
 
     public bool IsSeasonResetOpen { get => _isSeasonResetOpen; private set => Set(ref _isSeasonResetOpen, value); }
     public bool SeasonResetBusy
@@ -262,6 +270,24 @@ public sealed partial class MainViewModel
         _seasonResetRemoved = selected.GetProperty("removed").GetInt32();
         SeasonResetSummary = (played ? "Level " + Math.Max(1, level) + "  ·  Tier " + Math.Max(1, tier) : "Not played yet") +
                              "  ·  " + owned + " of " + total + " Battle Pass items in the locker";
+        _takeBackPassArmed = false;
+        _seasonResetOwnsPass = selected.TryGetProperty("battlePass", out var bp) && bp.ValueKind == JsonValueKind.Object &&
+                               bp.TryGetProperty("owned", out var bpOwned) && bpOwned.ValueKind == JsonValueKind.True;
+        if (!_seasonResetOwnsPass) SeasonResetPassStatus = "Battle Pass: not bought. It has to be bought in the game.";
+        else
+        {
+            string how = bp.TryGetProperty("how", out var h) ? h.GetString() ?? "" : "";
+            int paid = bp.TryGetProperty("price", out var pr) && pr.ValueKind == JsonValueKind.Number ? pr.GetInt32() : 0;
+            SeasonResetPassStatus = "Battle Pass: owned - " + how switch
+            {
+                "game" => "bought in the game for " + paid.ToString("N0") + " V-Bucks",
+                "game bundle" => "bought in the game with the Battle Bundle for " + paid.ToString("N0") + " V-Bucks",
+                "launcher complete pass" => "it came with the Complete Pass bought in the launcher",
+                _ => "from before purchases were recorded (it may have been given for free by an older version)",
+            } + ".";
+        }
+        OnPropertyChanged(nameof(SeasonResetOwnsPass));
+        OnPropertyChanged(nameof(TakeBackPassText));
         SeasonResetPassNote = selected.TryGetProperty("completePass", out var pass) && pass.ValueKind == JsonValueKind.Object
             ? "You bought this season's Complete Pass in the launcher. Resetting refunds the " +
               pass.GetProperty("price").GetInt32().ToString("N0") + " V-Bucks it cost, so the pass can be earned or bought again."
@@ -342,6 +368,41 @@ public sealed partial class MainViewModel
         finally
         {
             SeasonResetBusy = false;
+        }
+    }
+
+    private async Task TakeBackPassAsync()
+    {
+        var profile = _seasonResetProfile;
+        var season = _seasonResetSeason;
+        if (profile is null || season is null || _seasonResetBusy || !_seasonResetOwnsPass) return;
+        if (SeasonResetBlocked() is { } blocked) { SeasonResetError = blocked; return; }
+        if (!_takeBackPassArmed)
+        {
+            _takeBackPassArmed = true;
+            OnPropertyChanged(nameof(TakeBackPassText));
+            return;
+        }
+        _takeBackPassArmed = false;
+        SeasonResetBusy = true;
+        SeasonResetError = "";
+        try
+        {
+            await EnsureBackendForPlayersAsync();
+            string json = await SyndicateBackend.PostAsPlayerAsync(profile.Name, "launcher/seasonreset/takebackpass", new { season = season.Season });
+            ApplySeasonResetView(json, keepSelection: Array.Empty<string>());
+            SeasonResetDone = MessageOf(json);
+            StatusMessage = profile.Name + ": " + SeasonResetDone;
+            _ = Home.RefreshAsync(force: true);
+        }
+        catch (Exception error)
+        {
+            SeasonResetError = error.Message;
+        }
+        finally
+        {
+            SeasonResetBusy = false;
+            OnPropertyChanged(nameof(TakeBackPassText));
         }
     }
 

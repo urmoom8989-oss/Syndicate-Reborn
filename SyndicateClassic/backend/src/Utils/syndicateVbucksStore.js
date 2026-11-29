@@ -34,9 +34,11 @@ export const formatPrice=cents=>'$'+(cents/100).toFixed(2);
 export const packTitle=p=>p.bonus?`${formatVbucks(p.quantity-p.bonus)} (+${formatVbucks(p.bonus)} Bonus!)`:`${formatVbucks(p.quantity)} V-Bucks`;
 
 // The STORE tab's V-Bucks storefront. appStoreId[1] is the Epic purchasing service's id (EAppStore order), the
-// one the game prices through bulk/offers and the price engine.
-export function vbucksStorefront(build){
- return {name:'CurrencyStorefront',catalogEntries:packsForBuild(build).map(p=>{
+// one the game prices through bulk/offers and the price engine. hidden: packs (V-Bucks amounts) the launcher took
+// out of the STORE tab (syndicateStoreBundles.js hiddenVbucksPacks).
+export function vbucksStorefront(build,hidden=[]){
+ const off=new Set([].concat(hidden||[]).map(String));
+ return {name:'CurrencyStorefront',catalogEntries:packsForBuild(build).filter(p=>!off.has(String(p.quantity))).map(p=>{
   const meta=[['MtxQuantity',String(p.quantity)],['MtxBonus',String(p.bonus)],['IconSize',p.icon],...(p.banner?[['BannerOverride',p.banner]]:[]),['CurrencyAnalyticsName','MtxPack'+p.quantity]];
   return {
    offerId:p.offerId,devName:p.devName,offerType:'StaticPrice',
@@ -79,14 +81,16 @@ export function vbucksBulkOffers(ids){
 const money=(amount,quantity=1)=>({currencyCode:'USD',unitPrice:Math.round(amount/quantity),originalUnitPrice:Math.round(amount/quantity),discount:0,
  currencySymbolPlacement:'LEFT',originalPrice:amount,discountPrice:amount,
  basePayoutCurrencyCode:'USD',basePayoutPrice:amount,payoutCurrencyExchangeRate:1,vat:0,voucherDiscount:0});
-// POST /priceengine/api/shared/offers/price: the price the STORE tab shows on each pack. Other offers are priced at
-// otherCents when it is set (the dev placeholder) and left out otherwise. Null when nothing was priced.
-export function vbucksPrices(body,otherCents=0){
+// POST /priceengine/api/shared/offers/price: the price the STORE tab shows on each pack. Other offers are priced by
+// other: a price in cents for all of them (the dev placeholder), or a function giving an offer's cents (the STORE
+// tab's bundles, syndicateStoreBundles.js bundlePriceFor), 0 to leave it out. Null when nothing was priced.
+export function vbucksPrices(body,other=0){
  const lines=Array.isArray(body?.lineOffers)?body.lineOffers:[];
- const priced=lines.map(o=>({o,p:packFor(String(o?.offerId||''))})).filter(x=>x.p||otherCents>0);
+ const otherCents=o=>{const c=typeof other==='function'?Number(other(String(o?.offerId||'')))||0:Number(other)||0;return c>0?c:0;};
+ const priced=lines.map(o=>({o,p:packFor(String(o?.offerId||'')),c:otherCents(o)})).filter(x=>x.p||x.c>0);
  if(!priced.length)return null;
  let total=0;
- const lineOffers=priced.map(({o,p})=>{const quantity=Math.max(1,Number(o.quantity)||1),amount=(p?p.cents:otherCents)*quantity;total+=amount;return {offerId:p?p.appStoreId:String(o?.offerId||''),quantity,price:money(amount,quantity),appliedRules:[]};});
+ const lineOffers=priced.map(({o,p,c})=>{const quantity=Math.max(1,Number(o.quantity)||1),amount=(p?p.cents:c)*quantity;total+=amount;return {offerId:p?p.appStoreId:String(o?.offerId||''),quantity,price:money(amount,quantity),appliedRules:[]};});
  return {totalPrice:money(total),totalPaymentPrice:{paymentCurrencyCode:'USD',paymentCurrencySymbol:'$',paymentCurrencyAmount:total,paymentCurrencyExchangeRate:1,paymentCurrencySymbolPlacement:'LEFT'},lineOffers};
 }
 
@@ -111,6 +115,12 @@ export function redeemReceipt(accountId,{receiptId,appStoreId}={}){
  if(hit)hit.redeemed=true;
  return hit||null;
 }
+// A purchase made on the checkout page that the game redeems later (a STORE tab bundle: quantity 0, no V-Bucks).
+export function addReceipt(accountId,{appStoreId,quantity=0}){
+ const receipt={receiptId:crypto.randomUUID().replace(/-/g,''),receiptInfo:'syndicate-'+crypto.randomUUID(),appStoreId,quantity,at:Date.now(),redeemed:false};
+ receipts.set(accountId,[...pendingReceipts(accountId),receipt]);
+ return receipt;
+}
 const usedNonces=new Map();
 // Pays the pack with Syndicate Rewards and adds its V-Bucks to the account's shared wallet. One Place Order per
 // checkout page (nonce).
@@ -127,7 +137,7 @@ export async function grantVbucksPack(accountId,appStoreId,nonce){
   const core=doc?.profiles?.common_core;if(!core)throw Error('No Fortnite profile for this account yet.');
   ensureSharedWallet(core);
   const have=rewardBalance(core);
-  if(!spendReward(core,p.cents))throw Error(`Not enough Syndicate Rewards: this pack costs ${formatPrice(p.cents)} and you have ${formatDollars(have)}. Earn $5 for every elimination and $10 for every Victory Royale.`);
+  if(!spendReward(core,p.cents))throw Error(`Not enough Syndicate Rewards: this pack costs ${formatPrice(p.cents)} and you have ${formatDollars(have)}. Earn $1 for every elimination and $2 for every Victory Royale.`);
   core.items[walletId].quantity+=p.quantity;
   core.rvn=(Number(core.rvn)||0)+1;core.commandRevision=(Number(core.commandRevision)||0)+1;core.updated=new Date().toISOString();
   const saved=await Profile.collection.updateOne({accountId},{$set:{'profiles.common_core':core}});

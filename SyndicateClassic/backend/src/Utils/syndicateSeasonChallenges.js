@@ -6,6 +6,7 @@
 // + condition. Match/win/kill events also cover objectives that have no stat rows.
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {weekLocked, questLocked} from './syndicateChallengeWeeks.js';
 
 const folder = fileURLToPath(new URL('../../../Runtime/Server/challenge-data/', import.meta.url));
 const seasonXpTables = new Map();
@@ -37,7 +38,7 @@ export function seasonData(season) {
 // Season 2 (1.11) had no weekly challenges, so its dailies are authored in local/Challenges/season2.json.
 const bundledChallenges = {2: new URL('../local/Challenges/season2.json', import.meta.url)};
 export function loadChallengeData(season) {
-  if (!Number.isInteger(season) || season < 1 || season > 12) return null;
+  if (!Number.isInteger(season) || season < 1 || season > 13) return null;
   let file = folder + 'season-' + season + '.json';
   let stat; try { stat = fs.statSync(file); } catch {
     // No runtime export yet: fall back to the authored set if one ships for this season.
@@ -261,6 +262,8 @@ function grantSchedules(profile, data) {
       // Unfinished bundles in the build's files (11.00 weeks 3-8: one 'quest_wip' placeholder quest) show as
       // empty tiles: leave them out, and drop them from profiles that already have them.
       if (placeholderBundle(data, bundle)) { delete items['tilted_bundle_' + bundle.id.toLowerCase()]; continue; }
+      // Weeks locked in the launcher (syndicateChallengeWeeks.js): not shown; their quests keep their progress.
+      if (weekLocked(Number(data.season), bundle.id)) { delete items['tilted_bundle_' + bundle.id.toLowerCase()]; continue; }
       const bid = 'tilted_bundle_' + bundle.id.toLowerCase(), quests = [];
       for (const questId of bundle.quests || []) {
         const definition = data.questMap.get(String(questId).toLowerCase());
@@ -399,6 +402,7 @@ export function progressSeasonChallenges(profile, event, season, dailyOnly = fal
   for (const item of Object.values(items)) {
     if (!/^quest:/i.test(item.templateId || '') || item.attributes?.quest_state !== 'Active') continue;
     if (dailyOnly && !item.attributes?.tilted_daily) continue;
+    if (questLocked(season, item)) continue; // its week is locked in the launcher
     const definition = data.questMap.get(item.templateId.slice(6).toLowerCase()); if (!definition) continue;
     const q = item.attributes;
     const why = [];

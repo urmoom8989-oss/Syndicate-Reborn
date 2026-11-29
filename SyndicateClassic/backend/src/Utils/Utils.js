@@ -4,6 +4,7 @@ import {season2PassCatalog} from './syndicateSeason2Pass.js';
 import {clientBuild,isSeasonTwoBuild} from './syndicateBuild.js';
 import {tierCatalog,tierSeason} from './syndicateTierPurchase.js';
 import {vbucksStorefront} from './syndicateVbucksStore.js';
+import {bundleStorefront,hiddenVbucksPacks} from './syndicateStoreBundles.js';
 import {rotatingShop,rotatingShop2,nextShopRefresh} from './syndicateShopRotation.js';
 import axios from "axios";
 import dotenv from "dotenv";
@@ -720,7 +721,7 @@ export default class Utils {
     try {
       const legacy=isSeasonTwoBuild(clientBuild(userAgent));
       // Season 3 uses the verified early-client pool; later assets leave blank shop tiles.
-      const config = ['1.8.2','1.7.2'].includes(clientBuild(userAgent))?season1Rotation(clientBuild(userAgent)):(legacy || clientBuild(userAgent)==='3.5.1')?rotatingShop2(new Date(),clientBuild(userAgent)==='3.5.1'?3:2):rotatingShop(new Date(),({'5.10':5,'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12})[clientBuild(userAgent)]||4);
+      const config = ['1.8.2','1.7.2'].includes(clientBuild(userAgent))?season1Rotation(clientBuild(userAgent)):(legacy || clientBuild(userAgent)==='3.5.1')?rotatingShop2(new Date(),clientBuild(userAgent)==='3.5.1'?3:2):rotatingShop(new Date(),({'5.10':5,'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12,'13.40':13})[clientBuild(userAgent)]||4);
 
       if (Array.isArray(config.storefronts)) {
         return config;
@@ -823,10 +824,13 @@ export default class Utils {
 
       storefronts.push(['1.8.2','1.7.2'].includes(clientBuild(userAgent))?season1Store(Utils.createCatalogEntry):legacy?season2PassCatalog(Utils.createCatalogEntry):tierCatalog(tierSeason(clientBuild(userAgent))));
       // The STORE tab's V-Bucks packs, every season (syndicateVbucksStore.js; bought for free on Syndicate's checkout page).
-      storefronts.push(vbucksStorefront(clientBuild(userAgent)));
+      storefronts.push(vbucksStorefront(clientBuild(userAgent),hiddenVbucksPacks()));
+      // The bundles the launcher put in the STORE tab (syndicateStoreBundles.js; paid with Syndicate Rewards too).
+      const bundles = bundleStorefront();
+      if (bundles) storefronts.push(bundles);
       // EXPERIMENT (dev builds, Season 3 only): a placeholder real-money Starter Pack, to test whether the
       // STORE tab (AthenaStore) renders anything the backend sends. See /catalog/api/shared/bulk/offers.
-      if (process.env.TILTED_DEVKIT === "1" && clientBuild(userAgent) === "3.5.1") {
+      if (process.env.TILTED_DEVKIT === "1" && clientBuild(userAgent) === "3.5.1" && !bundles) {
         storefronts.push(Utils.devStarterKitStorefront());
       }
       const totalEntries = storefronts.reduce(

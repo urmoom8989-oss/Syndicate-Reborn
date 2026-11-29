@@ -26,6 +26,7 @@ bool SyndicateListening = false; // also set by the map-load Listen hook (Misc.c
 #include <thread>
 #include "../../Erbium/Public/Misc.h"
 #include "../../Erbium/Public/Events.h"
+#include "../../Erbium/Public/SyndicateLiveEvent.h"
 #include "../Public/BattleRoyaleGamePhaseLogic.h"
 #include "../Public/FortAthenaCreativePortal.h"
 #include "../Public/SyndicateQuickbarTrace.h"
@@ -3583,6 +3584,220 @@ static void SyndicateKeepPreseasonDaylight(const char* Where)
         printf("[Syndicate] Pre-season daylight: time of day 11:00, clock stopped (%s)\n", Where);
 }
 
+static bool SyndicateEventLevelLoaded = false, SyndicateEventStormOff = false;
+
+// Live event mode (SyndicateLiveEvent.h): from 30 minutes before the launcher's event time, the season's event level is
+// loaded and there is no storm; SyndicateLiveEventTick keeps everyone from taking damage and starts the event at the
+// set time. Run when the world is ready, or later from the tick while the match is still in warm-up (a match server
+// that was started in the background before the window opened).
+static void SyndicateLiveEventSetup(AFortGameMode* GameMode)
+{
+    SyndicateLiveEvent::Active = true;
+    SyndicateLiveEvent::ReadyMs = GetTickCount64();
+    const FEvent* Event = Events::Current();
+    if (Event && !SyndicateEventLevelLoaded)
+    {
+        SyndicateEventLevelLoaded = true;
+        UObject* LoaderObject = nullptr;
+        if (Event->LoaderClass)
+            if (const UClass* LoaderClass = FindObject<UClass>(Event->LoaderClass))
+            {
+                TArray<AActor*> AllLoaders;
+                Utils::GetAll(LoaderClass, AllLoaders);
+                LoaderObject = AllLoaders.Num() > 0 ? AllLoaders[0] : nullptr;
+                AllLoaders.Free();
+            }
+        if (Event->LoaderFuncPath != nullptr && LoaderObject)
+            if (const UFunction* LoaderFunction = FindObject<UFunction>(Event->LoaderFuncPath))
+            {
+                int Param = 1;
+                LoaderObject->ProcessEvent(const_cast<UFunction*>(LoaderFunction), &Param);
+                printf("[Events] Live event: loaded the event level.\n");
+            }
+    }
+    if (!SyndicateEventStormOff)
+    {
+        SyndicateEventStormOff = true;
+        if (GameMode->HasSafeZoneLocations())
+            GameMode->SafeZoneLocations.Free();
+        else
+            UFortGameStateComponent_BattleRoyaleGamePhaseLogic::bEnableZones = false;
+    }
+    printf("[Syndicate] Live event match (%s %.2f): the event starts in %lld seconds; no storm, no damage.\n",
+        Event ? "event" : "no event for", Event ? Event->EventVersion : VersionInfo.FortniteVersion,
+        SyndicateLiveEvent::At() - SyndicateLiveEvent::Now());
+}
+
+
+// Chapter 2 Season 3 flood (launcher Settings > Match & bots > Chapter 2 Season 3 water, Services/FloodLevel.cs):
+// TILTED_WATER_LEVEL is the stage from the flood's start, 0 (the water at its highest, as on 13.00) to 4 (the
+// lowest, the 13.40 files' own). Once the world is ready, every water level actor of the map (a class named like
+// Water...Setup/Level/Manager) gets the level through its own SetWaterLevel function or its level property and
+// OnRep, then replicates. What it found is printed to the server log ("[Syndicate] Water:").
+static int SyndicateWantedWaterLevel()
+{
+    static const int Value = []
+    {
+        char Buffer[16]{};
+        size_t Length = 0;
+        if (getenv_s(&Length, Buffer, sizeof(Buffer), "TILTED_WATER_LEVEL") != 0 || Length <= 1)
+            return -1;
+        const int Level = atoi(Buffer);
+        return Level >= 0 && Level <= 4 ? Level : -1;
+    }();
+    return Value;
+}
+
+static bool SyndicateWaterNameMatches(const std::string& Name)
+{
+    if (Name.find("Water") == std::string::npos)
+        return false;
+    return Name.find("Setup") != std::string::npos || Name.find("Level") != std::string::npos ||
+        Name.find("Manager") != std::string::npos || Name.find("Flood") != std::string::npos;
+}
+
+void SyndicateWaterLevelTick()
+{
+    static bool Done = false;
+    if (Done || std::floor(VersionInfo.FortniteVersion) != 13)
+        return;
+    const int Wanted = SyndicateWantedWaterLevel();
+    if (Wanted < 0)
+    {
+        Done = true;
+        return;
+    }
+    auto World = UWorld::GetWorld();
+    auto GameMode = World ? (AFortGameMode*)World->AuthorityGameMode : nullptr;
+    if (!GameMode || !GameMode->bWorldIsReady)
+        return;
+    static ULONGLONG ReadyAt = 0;
+    if (!ReadyAt)
+        ReadyAt = GetTickCount64();
+    if (GetTickCount64() - ReadyAt < 5000)
+        return;
+    Done = true;
+
+    int Changed = 0, Found = 0;
+    for (int i = 0; i < TUObjectArray::Num(); i++)
+    {
+        auto Object = (UObject*)TUObjectArray::GetObjectByIndex(i);
+        if (!Object || !Object->Class || Object->IsDefaultObject() || !Object->IsA<AActor>())
+            continue;
+        const std::string ClassName = Object->Class->Name.ToString().c_str();
+        if (!SyndicateWaterNameMatches(ClassName))
+            continue;
+        Found++;
+        // Read the level it has now (the 13.40 files' own), to tell which way the stages count.
+        int Native = -1;
+        const char* LevelProperty = nullptr;
+        for (auto Name : { "CurrentWaterLevel", "WaterLevel", "WaterLevelIndex", "TargetWaterLevel", "CurrentWaterLevelIndex" })
+        {
+            const auto Offset = Object->GetOffset(Name);
+            if (Offset != uint32(-1))
+            {
+                LevelProperty = Name;
+                Native = (int)*(uint8*)(__int64(Object) + Offset);
+                break;
+            }
+        }
+        // Stages count up as the water goes down when 13.40 is at its last stage; otherwise they count the other way.
+        const int Target = Native == 0 ? 4 - Wanted : Wanted;
+        bool Set = false;
+        for (auto Name : { "SetWaterLevel", "SetCurrentWaterLevel", "SetWaterLevelIndex", "ChangeWaterLevel" })
+            if (auto Function = Object->GetFunction(Name))
+            {
+                alignas(16) uint8 Params[64]{};
+                *(int32*)Params = Target;
+                Object->ProcessEvent(Function, Params);
+                printf("[Syndicate] Water: %s.%s(%d) (was %d)\n", ClassName.c_str(), Name, Target, Native);
+                Set = true;
+                break;
+            }
+        if (!Set && LevelProperty)
+        {
+            *(uint8*)(__int64(Object) + Object->GetOffset(LevelProperty)) = (uint8)Target;
+            printf("[Syndicate] Water: %s.%s = %d (was %d)\n", ClassName.c_str(), LevelProperty, Target, Native);
+            Set = true;
+        }
+        if (Set)
+        {
+            for (auto Name : { "OnRep_CurrentWaterLevel", "OnRep_WaterLevel", "OnRep_WaterLevelIndex" })
+                if (auto Function = Object->GetFunction(Name))
+                {
+                    alignas(16) uint8 Params[64]{};
+                    Object->ProcessEvent(Function, Params);
+                }
+            ((AActor*)Object)->ForceNetUpdate();
+            Changed++;
+        }
+        else
+            printf("[Syndicate] Water: %s has no water level function or property this build knows\n", ClassName.c_str());
+    }
+    printf("[Syndicate] Water: wanted stage %d, %d water actor(s), %d set\n", Wanted, Found, Changed);
+}
+
+// Live event match (SyndicateLiveEvent.h), from NetDriver's tick: no player or bot takes damage (health and shield
+// are kept too, for damage that does not check bCanBeDamaged, such as falls), and the event starts at the set time.
+void SyndicateLiveEventTick()
+{
+    if (!SyndicateLiveEvent::Active && SyndicateLiveEvent::At() <= 0)
+        return;
+    static ULONGLONG Next = 0;
+    const ULONGLONG Tick = GetTickCount64();
+    if (Tick < Next)
+        return;
+    Next = Tick + 200;
+    if (!SyndicateLiveEvent::Active)
+    {
+        // Started before the window: become the event match while still in warm-up.
+        auto World = UWorld::GetWorld();
+        auto GameMode = World ? (AFortGameMode*)World->AuthorityGameMode : nullptr;
+        if (!GameMode || !GameMode->bWorldIsReady || !GameMode->GameState || !SyndicateLiveEvent::InWindow())
+            return;
+        auto GameState = GameMode->GameState;
+        if (GameState->HasGamePhase() && (int)GameState->GamePhase > 2)
+            return;
+        SyndicateLiveEventSetup(GameMode);
+    }
+
+    static std::unordered_map<AFortPlayerPawnAthena*, float> Shields;
+    TArray<AFortPlayerPawnAthena*> Pawns;
+    Utils::GetAll<AFortPlayerPawnAthena>(Pawns);
+    for (auto& Pawn : Pawns)
+    {
+        if (!Pawn || Pawn->bActorIsBeingDestroyed)
+            continue;
+        if (Pawn->bCanBeDamaged)
+        {
+            Pawn->bCanBeDamaged = false;
+            Pawn->ForceNetUpdate();
+        }
+        const float Health = Pawn->GetHealth();
+        if (Health <= 0.f)
+        {
+            Shields.erase(Pawn);
+            continue;
+        }
+        if (Health < 100.f && !Pawn->IsDBNO())
+            Pawn->SetHealth(100.f);
+        const float Shield = Pawn->GetShield();
+        auto Found = Shields.find(Pawn);
+        if (Found == Shields.end() || Shield > Found->second)
+            Shields[Pawn] = Shield;
+        else if (Shield < Found->second)
+            Pawn->SetShield(Found->second);
+    }
+    Pawns.Free();
+
+    if (!SyndicateLiveEvent::Started && SyndicateLiveEvent::Now() >= SyndicateLiveEvent::At() && Tick - SyndicateLiveEvent::ReadyMs > 20000)
+    {
+        SyndicateLiveEvent::Started = true;
+        printf("[Syndicate] Live event: starting the event.\n");
+        Events::StartEvent();
+    }
+}
+
 void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Ret)
 {
     Stack.IncrementCode();
@@ -4552,10 +4767,12 @@ void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Re
 
                 if (PlaylistTag.TagName.ToString() == "Athena.Playlist.SpecialEvent")
                 {
+                    const FEvent* Wanted = Events::Current();
                     for (auto& Event : Events::EventsArray)
                     {
-                        if (Event.EventVersion != VersionInfo.FortniteVersion)
+                        if (&Event != Wanted)
                             continue;
+                        SyndicateEventLevelLoaded = true;
 
                         UObject* LoaderObject = nullptr;
                         if (Event.LoaderClass)
@@ -4577,6 +4794,7 @@ void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Re
                             else
                                 printf("[Events] Failed to load event level!\n");
 
+                        SyndicateEventStormOff = true;
                         if (GameMode->HasSafeZoneLocations())
                             GameMode->SafeZoneLocations.Free();
                         else
@@ -4588,6 +4806,9 @@ void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Re
                 }
             }
         }
+
+        if (SyndicateLiveEvent::InWindow())
+            SyndicateLiveEventSetup(GameMode);
 
         auto AbilitySet = VersionInfo.FortniteVersion > 8.30 ? FindObject<UFortAbilitySet>(L"/Game/Abilities/Player/Generic/Traits/DefaultPlayer/GAS_AthenaPlayer.GAS_AthenaPlayer") : FindObject<UFortAbilitySet>(L"/Game/Abilities/Player/Generic/Traits/DefaultPlayer/GAS_DefaultPlayer.GAS_DefaultPlayer");
         AbilitySet->AddToRoot();

@@ -26,6 +26,6 @@ export function purchaseSeason2(profiles,offerId,quantity){
  else if(offerId===season2TierOffer){if(!a.book_purchased)throw Error('Own the Season 2 Battle Pass first');if(quantity>69||a.book_level+quantity>70)throw Error('Season 2 ends at tier 70');cost=150*quantity;}
  else throw Error('Unknown Season 2 offer');
  if(!debitShopWallet(profiles.common_core,cost).ok)throw Error('Not enough V-Bucks');
- if(offerId===season2PassOffer){a.book_purchased=true;markPassBought(profiles.athena,2);}else a.book_level+=quantity;
+ if(offerId===season2PassOffer){a.book_purchased=true;markPassBought(profiles.athena,2,'game',950);}else a.book_level+=quantity;
  return applyProgression(profiles,0);
 }

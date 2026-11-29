@@ -368,7 +368,7 @@ public sealed partial class MainViewModel
     public string LobbyRowsNote => _gameModeSeason?.Build switch
     {
         null => "",
-        "4.5" => "Season 4's lobby keeps its own order, rows and badges: only On and Off apply there (Shown locked hides the mode).",
+        "4.5" => "Season 4's mode selector has two rows: standard modes on top, limited-time modes below (the client marks the second row's modes as limited time). Its own order and badges stay; Shown locked hides the mode.",
         "5.10" => "Season 5's mode selector has two rows: standard modes on top, limited-time modes below.",
         "6.20" or "7.40" or "8.50" or "9.40" or "10.31" or "10.40" => "This season's mode selector has three rows: standard modes on top, then two limited-time rows.",
         _ => "This season's mode selector has two rows: standard modes and limited time. Very old seasons may show every tile in one row."

@@ -57,7 +57,7 @@ public static class SeasonModes
     private static string[] Since(string first, params string[] more) =>
         Seasons[Array.IndexOf(Seasons, first)..].Concat(more).ToArray();
     /// <summary>Limited-time modes: their playlist and the builds that have them (backend LTM list in Utils/syndicateSeasonModes.js).
-    /// 11.00 and 12.50 (Chapter 2) keep only what they had.</summary>
+    /// 11.00, 12.50 and 13.40 (Chapter 2) keep only what they had.</summary>
     public static readonly IReadOnlyDictionary<string, (string Playlist, string[] Builds)> LimitedTime =
         new Dictionary<string, (string, string[])>(StringComparer.OrdinalIgnoreCase)
         {
@@ -69,10 +69,10 @@ public static class SeasonModes
             ["close"] = ("Playlist_Close_Solo", Since("4.5")),
             ["highexplosives"] = ("Playlist_HighExplosives_Squads", Since("4.5")), // 4.5 lists Playlist_HighExplosives_Squads
             ["disco"] = ("Playlist_Disco_32", Since("6.20")),
-            ["teamrumble"] = ("Playlist_Respawn_24", Since("7.40", "11.00", "12.50")),
+            ["teamrumble"] = ("Playlist_Respawn_24", Since("7.40", "11.00", "12.50", "13.40")),
             ["foodfight"] = ("Playlist_Barrier_16", Since("7.40")),
             ["floorislava"] = ("Playlist_Fill_Solo", Since("8.50")), // the solo Floor Is Lava playlist, not Team Rumble Lava (Playlist_Respawn_20_Lava)
-            ["arenaduos"] = ("Playlist_ShowdownAlt_Duos", Since("8.50", "12.50")),
+            ["arenaduos"] = ("Playlist_ShowdownAlt_Duos", Since("8.50", "12.50", "13.40")),
             // Season 4's own limited-time modes (the 4.5 game files list them; 8.50, 9.40 and 10.40 have them too).
             ["flyexplosives"] = ("Playlist_FlyExplosives_Squads", Since("4.5")),
             ["finalfight"] = ("Playlist_Final_20", Since("4.5")),
@@ -90,10 +90,10 @@ public static class SeasonModes
     };
     /// <summary>Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.</summary>
     private static readonly HashSet<string> PlaygroundBuilds = new(Since("4.5"), StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> ArenaBuilds = new(StringComparer.OrdinalIgnoreCase) { "8.50", "9.40", "10.31", "10.40", "11.00", "12.50" };
-    private static readonly HashSet<string> CreativeBuilds = new(StringComparer.OrdinalIgnoreCase) { "7.40", "8.50", "9.40", "10.31", "10.40", "11.00", "12.50" };
+    private static readonly HashSet<string> ArenaBuilds = new(StringComparer.OrdinalIgnoreCase) { "8.50", "9.40", "10.31", "10.40", "11.00", "12.50", "13.40" };
+    private static readonly HashSet<string> CreativeBuilds = new(StringComparer.OrdinalIgnoreCase) { "7.40", "8.50", "9.40", "10.31", "10.40", "11.00", "12.50", "13.40" };
     private static readonly HashSet<string> KnownBuilds = new(StringComparer.OrdinalIgnoreCase)
-        { "1.7.2", "1.8.2", "1.11", "2.5", "3.5.1", "4.5", "5.10", "6.20", "7.40", "8.50", "9.40", "10.31", "10.40", "11.00", "12.50" };
+        { "1.7.2", "1.8.2", "1.11", "2.5", "3.5.1", "4.5", "5.10", "6.20", "7.40", "8.50", "9.40", "10.31", "10.40", "11.00", "12.50", "13.40" };
 
     private static readonly object Gate = new();
     private static Dictionary<string, List<string>> _saved = new(StringComparer.OrdinalIgnoreCase);
@@ -119,13 +119,13 @@ public static class SeasonModes
     /// Rows in the build's mode selector (FrontEndPlaylistData CategoryIndex). Seasons 6 to X have three: standard
     /// modes and two limited-time rows. Season 5 has two (standard and limited-time; the backend sends its second row
     /// as limited-time, since its playlists have no row number). Other seasons get two; Season 4 lists
-    /// PlaylistOverrides, which have no rows.
+    /// PlaylistOverrides, which have no rows, so SyndicateClient.dll marks its second row's playlists as limited time
+    /// (lobby-rows-4.5.txt, written by the backend).
     /// Must match lobbyRowCount in the backend's Utils/syndicateSeasonModes.js.
     /// </summary>
     public static int RowCount(string build)
     {
         if (!KnownBuilds.Contains(build ?? "")) return 0;
-        if (build == "4.5") return 1;
         return build is "6.20" or "7.40" or "8.50" or "9.40" or "10.31" or "10.40" ? 3 : 2;
     }
 

@@ -23,7 +23,7 @@ function write(file,value){fs.mkdirSync(path.dirname(file),{recursive:true});con
 function creativeOn(build,dir=runtime){const saved=read(path.join(dir,'season-modes.json'))?.builds?.[build];if(Array.isArray(saved))return saved.map(m=>String(m).toLowerCase()).includes('creative');return process.env.TILTED_DEVKIT==='1'&&build==='11.00';}
 function playlistMode(bucket){const parts=typeof bucket==='string'?bucket.split(':'):[];if(parts.length!==4||!modes[parts[3].toLowerCase()])throw Error('Choose Solo, Duos, Squads, Arena or Creative in Fortnite. This playlist is not supported.');return modes[parts[3].toLowerCase()];}
 function selectedBuild(dir=runtime){return read(path.join(dir,'active-build.json'))?.Build || '4.5';}
-function requireBuild(build,dir=runtime){const allowed=['1.7.2','1.8.2','1.8','1.11','2.5','3.5.1','4.5','5.10','6.20','7.40','8.50','9.40','10.31','10.40','11.00','12.50'];if(process.env.TILTED_DEVKIT==='1')allowed.push('19.00');if(!allowed.includes(build)||build!==selectedBuild(dir))throw Error('Host and player must select the same Fortnite version.');return build;}
+function requireBuild(build,dir=runtime){const allowed=['1.7.2','1.8.2','1.8','1.11','2.5','3.5.1','4.5','5.10','6.20','7.40','8.50','9.40','10.31','10.40','11.00','12.50','13.40'];if(process.env.TILTED_DEVKIT==='1')allowed.push('19.00');if(!allowed.includes(build)||build!==selectedBuild(dir))throw Error('Host and player must select the same Fortnite version.');return build;}
 function hostStatus(dir=runtime,now=Date.now()){
  try {
  const state=read(path.join(dir,'server.json')),live=read(path.join(dir,'occupancy.json'));
@@ -46,7 +46,7 @@ function reserve(mode,accountId,dir=runtime,now=Date.now(),build=selectedBuild(d
  // 50v50, Playground and the limited-time modes: the seasons that have them are in src/Utils/syndicateSeasonModes.js,
  // which the matchmaking route checks (modeEnabled) before it gets here.
  if(mode==='intro' && build!=='11.00')throw Error('The Chapter 2 entrance needs Fortnite 11.00.');
- if(mode.startsWith('arena') && !['8.50','9.40','10.31','10.40','11.00','12.50'].includes(build))throw Error('Arena is available in Season 8 and later.');
+ if(mode.startsWith('arena') && !['8.50','9.40','10.31','10.40','11.00','12.50','13.40'].includes(build))throw Error('Arena is available in Season 8 and later.');
  // Creative is off by default: the island never loads on UE4 (LoadPlayset faults; see project doc
  // creative-7.40-2026-10-27). It can be turned on per season in the launcher to experiment - expect empty sea /
  // no island until the playset-streaming blocker is solved.
@@ -82,7 +82,7 @@ function prewarm(mode,dir=runtime,now=Date.now()){
  // Creative (when turned on for this season): Season X joins its local server straight from the lobby, so the
  // server has to be switched here or Ready lands in the Solo match that was already running.
  if(mode==='creative'&&!creativeOn(build,dir))return false;
- if(mode.startsWith('arena')&&!['8.50','9.40','10.31','10.40','11.00','12.50'].includes(build))return false;
+ if(mode.startsWith('arena')&&!['8.50','9.40','10.31','10.40','11.00','12.50','13.40'].includes(build))return false;
  const live=hostStatus(dir,now);
  if(live&&live.Connected>0)return false;
  if(live&&live.Mode===mode&&live.Build===build)return false;

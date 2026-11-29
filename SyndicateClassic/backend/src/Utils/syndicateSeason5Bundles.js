@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {weekLocked, questLocked} from './syndicateChallengeWeeks.js';
 export const bundleData=JSON.parse(fs.readFileSync(new URL('./syndicateSeason5Bundles.json',import.meta.url)));
 export const season5QuestIds=new Set(bundleData.bundles.flatMap(b=>b.quests.map(q=>('Quest:'+q.id).toLowerCase())));
 const epoch='2018-07-12T00:00:00.000Z';
@@ -34,6 +35,8 @@ export function ensureSeason5Bundles(profile){
   for(const entry of schedule.entries){
    if(entry.unlockType===1&&tier<entry.unlockValue)continue;
    const bundle=bundleData.bundles.find(b=>b.id===entry.bundle);if(!bundle)continue;
+   // Weeks locked in the launcher (syndicateChallengeWeeks.js): not shown; their quests keep their progress.
+   if(weekLocked(5,bundle.id)){delete items['tilted_bundle_'+bundle.id.toLowerCase()];continue;}
    const bid='tilted_bundle_'+bundle.id.toLowerCase(),quests=[];
    for(const definition of bundle.quests){
     let pair=Object.entries(items).find(([,i])=>i.templateId?.toLowerCase()===('Quest:'+definition.id).toLowerCase());
@@ -82,6 +85,7 @@ export function progressSeason5Bundles(profile,event){
  if(!event)return;
  for(const item of Object.values(profile.items||{})){
   if(!season5QuestIds.has(item.templateId?.toLowerCase())||item.attributes.quest_state!=='Active')continue;
+  if(questLocked(5,item))continue; // its week is locked in the launcher
   const d=bundleData.bundles.flatMap(b=>b.quests).find(q=>('Quest:'+q.id).toLowerCase()===item.templateId.toLowerCase());
   for(const o of d.objectives){
    const key='completion_'+o.name,old=Number(item.attributes[key])||0;let next=old;

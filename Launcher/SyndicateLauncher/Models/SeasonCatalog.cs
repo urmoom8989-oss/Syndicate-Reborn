@@ -95,7 +95,7 @@ public static class SeasonCatalog
             Number = 2,
             Title = "Chapter 2",
             Tagline = "Return to the Island",
-            IsReleased = true // Seasons 1 and 2 (11.00 and 12.50) play; the later seasons are not released
+            IsReleased = true // Seasons 1 to 3 (11.00, 12.50 and 13.40) play; the later seasons are not released
         }
     };
 
@@ -118,7 +118,7 @@ public static class SeasonCatalog
     {
         Season(2, "1", "SEASON 1", "Season 1", "A New Island", "A brand-new island, a new cast and a fresh start for Chapter 2.", "Oct 15, 2019 - Feb 20, 2020", new[] { "New island", "Swimming & fishing" }, true),
         Season(2, "2", "SEASON 2", "Season 2", "Top Secret", "New agents, new locations and a mystery beneath the island.", "Feb 20 - Jun 17, 2020", new[] { "Bosses & henchmen", "The Agency" }, true),
-        Season(2, "3", "SEASON 3", "Season 3", "Splash Down", "The island floods and the fight moves onto the water.", "Jun 17 - Aug 27, 2020", new[] { "Flooded island", "Sharks" }, false),
+        Season(2, "3", "SEASON 3", "Season 3", "Splash Down", "The island floods and the fight moves onto the water.", "Jun 17 - Aug 27, 2020", new[] { "Flooded island", "Sharks" }, true),
         Season(2, "4", "SEASON 4", "Season 4", "Nexus War", "Four factions clash as the Nexus comes apart.", "Aug 27 - Dec 2, 2020", new[] { "Marvel", "Galactus" }, false),
         Season(2, "5", "SEASON 5", "Season 5", "Zero Point", "The Zero Point awakens and reality begins to bend.", "Dec 2, 2020 - Mar 16, 2021", new[] { "Hunters", "Gold bars" }, false),
         Season(2, "6", "SEASON 6", "Season 6", "Primal", "The island turns wild as primal creatures take over.", "Mar 16 - Jun 8, 2021", new[] { "Crafting", "Wildlife" }, false),
@@ -150,6 +150,7 @@ public static class SeasonCatalog
         {
             "1" => "11.00",
             "2" => "12.50",
+            "3" => "13.40",
             _ => ""
         },
         _ => ""
@@ -176,7 +177,7 @@ public static class SeasonCatalog
             Description = description,
             Dates = dates,
             Features = features,
-            // Chapter 2 Seasons 1 and 2 (11.00, 12.50) play on the Erbium match server like Chapter 1; the later
+            // Chapter 2 Seasons 1 to 3 (11.00, 12.50, 13.40) play on the Erbium match server like Chapter 1; the later
             // Chapter 2 seasons stay off (released=false disables Play and every launch path for them).
             IsReleased = released,
             BuildVersion = BuildVersionFor(chapter, code),

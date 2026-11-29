@@ -1,7 +1,31 @@
 #include "pch.h"
 #include "../Public/Events.h"
 #include <thread>
+#include <cmath>
 #include "../../FortniteGame/Public/FortGameMode.h"
+
+const FEvent* Events::Current()
+{
+	const FEvent* Best = nullptr;
+	double BestGap = 0.121;
+	for (auto& Event : EventsArray)
+	{
+		if (Event.EventVersion == VersionInfo.FortniteVersion)
+			return &Event;
+		if (std::floor(Event.EventVersion) != std::floor(VersionInfo.FortniteVersion))
+			continue;
+		const double Gap = std::fabs(Event.EventVersion - VersionInfo.FortniteVersion);
+		if (Gap >= BestGap)
+			continue;
+		// A nearby patch's event only when its scripting or loader blueprint is in this build's files.
+		if ((Event.ScriptingClass && FindObject<UClass>(Event.ScriptingClass)) || (Event.LoaderClass && FindObject<UClass>(Event.LoaderClass)))
+		{
+			Best = &Event;
+			BestGap = Gap;
+		}
+	}
+	return Best;
+}
 
 void Events::StartEvent()
 {
@@ -10,9 +34,10 @@ void Events::StartEvent()
 	auto GameMode = (AFortGameMode*)UWorld::GetWorld()->AuthorityGameMode;
     auto Playlist = VersionInfo.FortniteVersion >= 3.5 && GameMode->HasWarmupRequiredPlayerCount() ? (GameMode->GameState->HasCurrentPlaylistInfo() ? GameMode->GameState->CurrentPlaylistInfo.BasePlaylist : GameMode->GameState->CurrentPlaylistData) : nullptr;
 	
+	const FEvent* Wanted = Current();
 	for (auto& Event : EventsArray)
 	{
-		if (Event.EventVersion != VersionInfo.FortniteVersion)
+		if (&Event != Wanted)
 			continue;
 
 		UObject* LoaderObject = nullptr;
@@ -65,7 +90,7 @@ void Events::StartEvent()
 				}
 			}
 
-			if (VersionInfo.FortniteVersion == 8.51 && ScriptingObject && !EventFunction.bIsLoaderFunction)
+			if (Event.EventVersion == 8.51 && ScriptingObject && !EventFunction.bIsLoaderFunction)
 			{
 				std::thread([ScriptingObject] {
 					std::this_thread::sleep_for(std::chrono::minutes(3));

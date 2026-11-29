@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {clientBuild} from './syndicateBuild.js';
 import {MODES,availableModes,enabledModes,lobbyTiles,tilePlaylist} from './syndicateSeasonModes.js';
 // Launcher Settings > Game modes (syndicateSeasonModes.js): the lobby lists the modes turned on for the build.
@@ -52,7 +54,7 @@ export function cloudTextForClient(file,userAgent,hotfixes){
   .replace(/ServerPort=.*$/gm,'ServerPort=7071\nbUsePlainTextAuth=true');
  // Seasons 3 and 5-10 get an explicit Solo/Duo/Squad lobby list (unused fields are ignored). Season 3
  // used the shared list, which had Squads switched off and an Arena entry that build does not have.
- if(['2.5','3.5.1','5.10','6.20','7.40','8.50','9.40','10.31','10.40','11.00','12.50'].includes(build) && key==='defaultgame'){let g=normal.replace(/^\+?FrontEndPlaylistData=.*$/gm,'');
+ if(['2.5','3.5.1','5.10','6.20','7.40','8.50','9.40','10.31','10.40','11.00','12.50','13.40'].includes(build) && key==='defaultgame'){let g=normal.replace(/^\+?FrontEndPlaylistData=.*$/gm,'');
   // Dev Kit 11.00: drop the "Creative -> UNAVAILABLE" relabel so the Creative button is clickable to
   // experiment. Island streaming is still broken on UE4, so expect empty sea until that's solved.
   // Creative (Seasons 7+) and Save the World open their lobby buttons when turned on in the launcher. Creative's
@@ -63,11 +65,22 @@ export function cloudTextForClient(file,userAgent,hotfixes){
 [/Script/FortniteGame.FortGameInstance]
 !FrontEndPlaylistData=ClearArray
 `+lobbyTiles(build).filter(t=>listedTile(t,build)).map((t,i)=>tileLine(t,i,build)+'\n').join('');}
- // Season 4 exposes PlaylistOverrides (PlaylistName, bEnabled, RegionsDisabled).
+ // Season 4's second row: PlaylistOverrides have no row, so the lobby's limited-time row comes from each playlist's own
+// bLimitedTimeMode. SyndicateClient.dll sets it in the lobby from %LOCALAPPDATA%\ProjectTilted\lobby-rows-4.5.txt
+// ("Playlist_X=1" for the second row, "=0" for the first), written here from the launcher's lobby layout.
+let season4Rows='';
+function writeSeason4Rows(build){
+ const base=process.env.LOCALAPPDATA;if(!base)return;
+ const text=lobbyTiles(build).map(t=>`${t.playlist}=${t.row>0?1:0}`).join('\n')+'\n';
+ if(text===season4Rows)return;
+ try{const dir=path.join(base,'ProjectTilted');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'lobby-rows-4.5.txt'),text);season4Rows=text;}catch{}
+}
+// Season 4 exposes PlaylistOverrides (PlaylistName, bEnabled, RegionsDisabled).
  // FrontEndPlaylistData is a legacy field and is absent in the 4.5 client. Solo, Duos and Squads are on in the client
  // already; 50v50 and Playground are switched on here, and anything turned off in the launcher is switched off.
  if(build==='4.5' && key==='defaultgame'){
   const modes=enabledModes(build),lines=[];
+  writeSeason4Rows(build);
   for(const m of availableModes(build).filter(m=>MODES[m]?.playlist)){
    const on=modes.includes(m);
    if(!on||!['solo','duo','squad'].includes(m))lines.push(`+PlaylistOverrides=(PlaylistName=${tilePlaylist(build,m)},bEnabled=${on})`);

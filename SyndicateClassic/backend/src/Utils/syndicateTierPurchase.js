@@ -3,12 +3,12 @@ import {debitShopWallet} from './syndicateShopWallet.js';
 import {applyProgression} from './syndicateProgressionCore.js';
 import {activeSeason} from './syndicateSeasonState.js';
 const read=n=>JSON.parse(fs.readFileSync(new URL(`../local/Battlepass/Jsons/Season${n}.json`,import.meta.url),'utf8'));
-const passes=Object.fromEntries([3,4,5,6,7,8,9,10,11,12].map(n=>[n,read(n)]));
+const passes=Object.fromEntries([3,4,5,6,7,8,9,10,11,12,13].map(n=>[n,read(n)]));
 export const tierOfferId=passes[4].tierOfferId;
 export const season5TierOfferId=passes[5].tierOfferId;
 export const tierOfferIds=Object.freeze(Object.fromEntries(Object.entries(passes).map(([n,p])=>[n,p.tierOfferId])));
 // Client build -> its Battle Pass season (builds without a detected release default to Season 4).
-export function tierSeason(build){return ({'3.5.1':3,'4.5':4,'5.10':5,'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12})[build]||4;}
+export function tierSeason(build){return ({'3.5.1':3,'4.5':4,'5.10':5,'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12,'13.40':13})[build]||4;}
 const passTexts=JSON.parse(fs.readFileSync(new URL('../local/Battlepass/PassOffers.json',import.meta.url),'utf8'));
 // The season's Battle Pass storefront: the Battle Pass (950 V-Bucks), the Battle Bundle (the pass and 25 tiers,
 // 2,800 V-Bucks) and single tiers (150). Bought in the game (Routes/Fortnite.js, syndicatePassPurchase.js).

@@ -47,7 +47,9 @@ public static class BuildDetector
         var later = Regex.Match(text, @"\+\+Fortnite\+Release-(6\.20|7\.40|8\.50|9\.40|10\.31|10\.40|11\.00)-CL-[0-9]+", RegexOptions.CultureInvariant);
         if (later.Success) return later.Groups[1].Value;
         // Chapter 2 Season 2: the 12.50 slot takes any 12.x point release of that line (as the classic launcher did).
-        return Regex.IsMatch(text, @"\+\+Fortnite\+Release-12\.[0-9]+-CL-[0-9]+", RegexOptions.CultureInvariant) ? "12.50" : null;
+        if (Regex.IsMatch(text, @"\+\+Fortnite\+Release-12\.[0-9]+-CL-[0-9]+", RegexOptions.CultureInvariant)) return "12.50";
+        // Chapter 2 Season 3: the 13.40 slot takes any 13.x point release (13.00 to 13.40).
+        return Regex.IsMatch(text, @"\+\+Fortnite\+Release-13\.[0-9]+-CL-[0-9]+", RegexOptions.CultureInvariant) ? "13.40" : null;
     }
     private static readonly Regex FolderVersion = new(
         @"(?<![\d.])(\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)(?![\d.])",

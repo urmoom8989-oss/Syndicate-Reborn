@@ -4,7 +4,7 @@ const fields=new Set(['level','xp','xp_overflow','book_level','book_xp','book_pu
 const scoped=k=>fields.has(k)||/^tilted_season[0-9]+_/.test(k)||/^tilted_(challenge|quest)/.test(k);
 const seasonalItem=i=>/^(Quest|ChallengeBundle|ChallengeBundleSchedule|Token):/i.test(i.templateId||'');
 const clone=x=>JSON.parse(JSON.stringify(x));
-export function activeSeason(p){const season=Number(p.stats.attributes.tilted_active_season);return [2,3,5,6,7,8,9,10,11,12].includes(season)?season:4;}
+export function activeSeason(p){const season=Number(p.stats.attributes.tilted_active_season);return [2,3,5,6,7,8,9,10,11,12,13].includes(season)?season:4;}
 export function captureSeason(p){return {attributes:Object.fromEntries(Object.entries(p.stats.attributes).filter(([k])=>scoped(k)).map(([k,v])=>[k,clone(v)])),items:Object.fromEntries(Object.entries(p.items||{}).filter(([,v])=>seasonalItem(v)).map(([k,v])=>[k,clone(v)]))};}
 // Replaces the active season's level, pass and challenge state with a captured one.
 export function putSeason(p,state){
@@ -18,7 +18,7 @@ export function putSeason(p,state){
 // Reset season (syndicateSeasonReset.js), so a reset season looks exactly like a first visit.
 export function freshSeasonState(){return {attributes:{level:0,xp:0,book_level:1,book_xp:0,book_purchased:false,season_match_boost:0,season_friend_match_boost:0,rested_xp:0,quest_manager:{},purchased_battle_pass_tier_offers:[]},items:{}};}
 export function activateSeason(p,season){
- if(![2,3,4,5,6,7,8,9,10,11,12].includes(season))throw Error('Unsupported season');
+ if(![2,3,4,5,6,7,8,9,10,11,12,13].includes(season))throw Error('Unsupported season');
  const a=p.stats.attributes;let changed=false;
  if(!a.tilted_season_states){a.tilted_season_states={'4':captureSeason(p)};a.tilted_active_season=4;changed=true;}
  const old=activeSeason(p);
@@ -77,11 +77,11 @@ export function applyHideDefaults(p){
 // last tier so nothing is granted twice. Called while that season is the active one (Fortnite.js), so
 // it also covers passes bought before this existed. Returns true when something changed.
 export function unlockSeasonPass(p,season){
- if(![2,3,4,5,6,7,8,9,10,11,12].includes(season)||activeSeason(p)!==season)return false;
+ if(![2,3,4,5,6,7,8,9,10,11,12,13].includes(season)||activeSeason(p)!==season)return false;
  const a=p.stats.attributes,cap=season===2?70:100,key='tilted_season'+season+'_';let changed=false;
  const set=(k,v)=>{if(a[k]!==v){a[k]=v;changed=true;}};
  set('book_purchased',true);
- if(markPassBought(p,season))changed=true;
+ if(markPassBought(p,season,'launcher complete pass',0))changed=true;
  // Chapter 2's Battle Pass tier is its season level, so raise the level too. Chapter 1
  // keeps its real season level and only gets the tier.
  if(season>=11){set('level',100);set('xp',0);}
@@ -106,9 +106,26 @@ export function holdSeasonMax(p,season){
 // launcher's complete pass (unlockSeasonPass). Account-wide, not a season field, so a season switch, Reset
 // season or Unlock all never gives or takes one.
 export function passBought(p,season){const m=p?.stats?.attributes?.tilted_passes_bought;return !!(m&&typeof m==='object'&&m[season]);}
-export function markPassBought(p,season){
+// Each bought pass records how and for how many V-Bucks ({at,how,price}; older saves hold just true), so the
+// launcher can show it and take it back (Reset season > Take back the Battle Pass, takeBackPass).
+export function markPassBought(p,season,how='game',price=0){
  const a=p.stats.attributes;const m=a.tilted_passes_bought&&typeof a.tilted_passes_bought==='object'?a.tilted_passes_bought:(a.tilted_passes_bought={});
- if(m[season])return false;m[season]=true;return true;
+ if(m[season])return false;m[season]={at:new Date().toISOString(),how,price:Math.max(0,Math.floor(Number(price)||0))};return true;
+}
+// How the season's pass was bought: {how,price,at}, {how:'unknown'} for an older save, or null when it is not owned.
+export function passRecord(p,season){
+ const m=p?.stats?.attributes?.tilted_passes_bought;const r=m&&typeof m==='object'?m[season]:null;
+ if(!r)return null;
+ return typeof r==='object'?{how:String(r.how||'unknown'),price:Math.max(0,Math.floor(Number(r.price)||0)),at:r.at||null}:{how:'unknown',price:0,at:null};
+}
+// Takes the season's Battle Pass back: the season no longer owns it (its paid tiers stop paying out until it is bought
+// again; items already received stay). Returns the record that was removed, or null.
+export function takeBackPass(p,season){
+ const record=passRecord(p,season);if(!record)return null;
+ delete p.stats.attributes.tilted_passes_bought[season];
+ if(activeSeason(p)===season)p.stats.attributes.book_purchased=false;
+ const saved=p.stats.attributes.tilted_season_states?.[season]?.attributes;if(saved)saved.book_purchased=false;
+ return record;
 }
 // The active season's Battle Pass is owned only when it was bought: a season never starts with it, and
 // Unlock all does not give it. Fixes saves that got it for free before. True when something changed.

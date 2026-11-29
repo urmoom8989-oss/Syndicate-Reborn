@@ -109,7 +109,7 @@ test('lobby rows: tiles sit in the mode selector rows, top row first', () => {
   assert.equal(lobbyRowCount('7.40'), 3);
   assert.equal(lobbyRowCount('3.5.1'), 2);
   assert.equal(lobbyRowCount('5.10'), 2); // Season 5: standard and limited-time rows
-  assert.equal(lobbyRowCount('4.5'), 1);
+  assert.equal(lobbyRowCount('4.5'), 2); // Season 4: the second row is the playlists' limited-time flag
   assert.equal(lobbyRowCount('99.99'), 0);
   // No rows saved: every tile in the top row, as before.
   assert.deepEqual(lobbyTiles('10.40', { builds, layouts: {}, env }).map(t => t.row), [0, 0, 0, 0]);
@@ -141,4 +141,21 @@ test('remade modes on Seasons 4 and 5 borrow a playlist the season has for their
   const tiles = lobbyTiles('5.10', { builds: { '5.10': ['solo', 'snipers', 'close'] }, layouts: {}, env });
   assert.deepEqual(tiles.map(t => [t.mode, t.playlist]), [['solo', 'Playlist_DefaultSolo'], ['snipers', 'Playlist_Fortnite_B_Solo'], ['close', 'Playlist_FlyExplosives_Duos']]);
   assert.equal(modeEnabled('5.10', 'snipers', { builds: { '5.10': ['solo', 'snipers'] }, env }), true);
+});
+
+test('a near live event leaves only its mode in that build', async () => {
+  const { liveEventFor } = await import('../syndicateLiveEvent.js');
+  const at = 1_800_000_000, settings = { enabled: true, build: '10.40', at, mode: 'duo' };
+  assert.equal(liveEventFor('10.40', { settings, now: (at - 31 * 60) * 1000 }), null);
+  const live = liveEventFor('10.40', { settings, now: (at - 29 * 60) * 1000 });
+  assert.deepEqual(live, { mode: 'duo', at });
+  assert.equal(liveEventFor('9.40', { settings, now: at * 1000 }), null);
+  assert.equal(liveEventFor('10.40', { settings: { ...settings, enabled: false }, now: at * 1000 }), null);
+  assert.equal(liveEventFor('10.40', { settings, now: (at + 61 * 60) * 1000 }), null);
+  const env = {};
+  assert.deepEqual(enabledModes('10.40', { builds: {}, env, live }), ['duo']);
+  assert.deepEqual(enabledModes('10.40', { builds: {}, env, live: { mode: 'creative', at } }), ['solo']);
+  const tiles = lobbyTiles('10.40', { builds: {}, layouts: {}, env, live });
+  assert.deepEqual(tiles.map(t => [t.mode, t.isDefault, t.row]), [['duo', true, 0]]);
+  assert.equal(modeEnabled('10.40', 'solo', { builds: {}, env, live }), false);
 });

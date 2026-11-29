@@ -8,7 +8,7 @@ import {seasonMaxed} from './syndicateMaxProgress.js';
 import {passOfferKind} from './syndicateTierPurchase.js';
 
 export const PASS_PRICE=950,BUNDLE_PRICE=2800,BUNDLE_TIERS=25;
-const seasonName=season=>season===10?'X':season===11?'Chapter 2 Season 1':season===12?'Chapter 2 Season 2':String(season);
+const seasonName=season=>season===10?'X':season===11?'Chapter 2 Season 1':season===12?'Chapter 2 Season 2':season===13?'Chapter 2 Season 3':String(season);
 
 // Buys the offer for the active season. Returns 'pass' or 'bundle'; throws with a message the game can show.
 export function purchasePass(profiles,season,offerId,quantity=1){
@@ -18,8 +18,9 @@ export function purchasePass(profiles,season,offerId,quantity=1){
  if(activeSeason(a)!==season)throw Error(`Open Season ${seasonName(season)} before buying its Battle Pass.`);
  if(quantity!==undefined&&quantity!==null&&Number(quantity)!==1)throw Error('Buy one Battle Pass at a time.');
  if(passBought(a,season))throw Error('You already own this Battle Pass.');
- if(!debitShopWallet(profiles.common_core,kind==='bundle'?BUNDLE_PRICE:PASS_PRICE).ok)throw Error('Not enough V-Bucks.');
- markPassBought(a,season);s.book_purchased=true;
+ const price=kind==='bundle'?BUNDLE_PRICE:PASS_PRICE;
+ if(!debitShopWallet(profiles.common_core,price).ok)throw Error('Not enough V-Bucks.');
+ markPassBought(a,season,kind==='bundle'?'game bundle':'game',price);s.book_purchased=true;
  // Unlock all holds the season at its last tier: the bundle's tiers have nowhere to go.
  if(kind==='bundle'&&!seasonMaxed(s,season)){
   const cap=season===2?70:100;

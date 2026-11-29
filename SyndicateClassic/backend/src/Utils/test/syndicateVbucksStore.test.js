@@ -56,3 +56,17 @@ test('only this PC is remembered as the buyer', () => {
   noteCheckoutAccount('127.0.0.1', 'me');
   assert.equal(localAccount(), 'me');
 });
+
+test('the launcher can take packs out of the STORE tab', () => {
+  const ids = vbucksStorefront('10.40', ['13500', 1000]).catalogEntries.map(e => e.appStoreId[1]);
+  assert.deepEqual(ids, ['app-SyndicateVbucks2800', 'app-SyndicateVbucks5000']);
+  assert.equal(vbucksStorefront('10.40').catalogEntries.length, 4);
+});
+
+test('bundles are priced by the function the STORE tab passes', () => {
+  const prices = vbucksPrices({lineOffers: [{offerId: 'app-SyndicateBundle-frozen-legends', quantity: 1}, {offerId: 'app-SyndicateVbucks1000'}, {offerId: 'other'}]},
+    id => id === 'app-SyndicateBundle-frozen-legends' ? 2499 : 0);
+  assert.equal(prices.lineOffers.length, 2);
+  assert.equal(prices.lineOffers[0].price.unitPrice, 2499);
+  assert.equal(prices.totalPrice.discountPrice, 2499 + 999);
+});

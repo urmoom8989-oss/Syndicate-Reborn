@@ -1,5 +1,5 @@
 // Victory cosmetics verified against the installed 4.00 content.
-// Match V-Bucks: none. Kills and wins pay Syndicate Rewards instead ($5 and $10, syndicateRewardWallet.js), spent on
+// Match V-Bucks: none. Kills and wins pay Syndicate Rewards instead ($1 and $2, syndicateRewardWallet.js), spent on
 // V-Bucks packs in the STORE tab. The keys are the gameplay events syndicateProgression.js accepts.
 export const vbucksAwards=Object.freeze({kill:0,win:0,survival:0,match:0,quest:0,quest_delta:0,stats:0,xp:0});
 // Each season's Victory Umbrella is earned by winning a match in that season.

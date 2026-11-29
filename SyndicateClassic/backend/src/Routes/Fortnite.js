@@ -137,7 +137,7 @@ app.use('/fortnite/api/game/v2/profile/:accountId',verifyToken,async(req,res,nex
    }
   }
   const build=clientBuild(req.headers['user-agent']);
-  const later={'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12};
+  const later={'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12,'13.40':13};
   // Legacy builds (Season 1 = 1.7.2/1.8.2, Season 2 = 1.11): dump what the account holds, to diagnose missing
   // skins and "have V-Bucks but the shop says 0". Runs here, before the season block, which 1.8.2 never enters.
   if(build==='1.8.2'||build==='1.7.2'||isSeasonTwoBuild(build))try{
@@ -154,7 +154,7 @@ app.use('/fortnite/api/game/v2/profile/:accountId',verifyToken,async(req,res,nex
     const season=later[build]||(isSeasonTwoBuild(build)?2:build==='3.5.1'?3:build==='5.10'?5:4);
     const switched=activateSeason(p,season);const defaults=ensureSharedDefaults(p);
     // Bought this season's complete pass in the launcher: the Battle Pass is owned with every tier.
-    const passIds=season===11?['chapter2-season1','season11']:season===12?['chapter2-season2','season12']:['season'+season];
+    const passIds=season===11?['chapter2-season1','season11']:season===12?['chapter2-season2','season12']:season===13?['chapter2-season3','season13']:['season'+season];
     const passUnlocked=passIds.some(id=>!!doc.syndicatePassPurchases?.[id]) && unlockSeasonPass(p,season);
     // The Battle Pass is owned only when it was bought (in the game, or the launcher's complete pass just above).
     const passSynced=syncPassOwnership(p,season);
@@ -219,7 +219,7 @@ app.post('/fortnite/api/game/v2/profile/*/client/:operation',verifyToken,stwMcp)
 // Daily challenge reroll (the circular arrow on a daily challenge): one a day, for seasons whose
 // daily challenges come from the build's export (Season 4 keeps its own).
 app.post('/fortnite/api/game/v2/profile/*/client/FortRerollDailyQuest',verifyToken,async(req,res,next)=>{
- const later={'1.11':2,'3.5.1':3,'5.10':5,'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12};
+ const later={'1.11':2,'3.5.1':3,'5.10':5,'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12,'13.40':13};
  const season=later[clientBuild(req.headers['user-agent'])];
  if(!season||req.query.profileId!=='athena')return next();
  try{
@@ -1227,7 +1227,7 @@ app.post(['/fortnite/api/game/v2/profile/*/client/VerifyRealMoneyPurchase','/for
  if(operation==='RedeemRealMoneyPurchases'&&!redeemed.length&&!(req.body?.receiptIds||[]).length)for(const r of pendingReceipts(req.user.accountId))redeemed.push(redeemReceipt(req.user.accountId,{receiptId:r.receiptId}));
  console.log(`[Syndicate] ${operation} (${profileId}): ${redeemed.length} V-Bucks purchase(s) reported. Request: ${JSON.stringify(req.body||{}).slice(0,240)}`);
  res.json({profileRevision:profile.rvn||0,profileId,profileChangesBaseRevision:profile.rvn||0,profileChanges:[{changeType:'fullProfileUpdate',profile}],profileCommandRevision:profile.commandRevision||0,
-  notifications:redeemed.filter(Boolean).map(r=>({type:'CatalogPurchase',primary:true,lootResult:{items:[{itemType:'Currency:MtxPurchased',itemGuid:'Currency:MtxPurchased',itemProfile:'common_core',quantity:r.quantity}]}})),
+  notifications:redeemed.filter(r=>r&&r.quantity>0).map(r=>({type:'CatalogPurchase',primary:true,lootResult:{items:[{itemType:'Currency:MtxPurchased',itemGuid:'Currency:MtxPurchased',itemProfile:'common_core',quantity:r.quantity}]}})),
   serverTime:new Date().toISOString(),responseVersion:1});
 });
 

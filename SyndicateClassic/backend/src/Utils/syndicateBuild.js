@@ -15,6 +15,8 @@ export function clientBuild(userAgent='') {
  if(later)return later[1];
  // Chapter 2 Season 2: any 12.xx point release (12.00..12.61) is treated as the one 12.50 slot.
  if(/Release-12\.\d+(?:-|\s|$)/i.test(ua))return '12.50';
+ // Chapter 2 Season 3: any 13.xx point release (13.00..13.40) is the one 13.40 slot.
+ if(/Release-13\.\d+(?:-|\s|$)/i.test(ua))return '13.40';
  const extra=/Release-(1\.7\.2|1\.8\.2|1\.8|3\.5\.1|5\.10)(?:-|\s|$)/i.exec(ua);
  return extra?extra[1]:null;
 }

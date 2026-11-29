@@ -77,12 +77,12 @@ async function GetPlayerHype(accountid) {
     }
 }
 
-// Arena (and its Compete-tab events) exists from Season 8 through Chapter 2 Season 2 (12). Events.json is fully
+// Arena (and its Compete-tab events) exists from Season 8 through Chapter 2 Season 3 (13). Events.json is fully
 // templated by season (syndicatevalueseason -> S12), and 12.50 plays it from the single Arena playlist tile.
 function SyndicateArenaSupported(req) {
     let season = 0;
     try { season = Utils.GetVersion(req).season; } catch { season = 0; }
-    return season >= 8 && season <= 12;
+    return season >= 8 && season <= 13;
 }
 
 app.get("/api/v1/events/Fortnite/download/:accountid", verifyToken, async (req, res) => {
@@ -148,7 +148,7 @@ app.get("/api/v1/events/Fortnite/download/:accountid", verifyToken, async (req, 
         // plays Arena from the plain tile, and Arena turned off in the launcher hides the event tile too: the event
         // stays (the in-match counter / TournamentId needs it) but unlisted.
         { const ua = String(req.headers['user-agent'] || ''), build = clientBuild(ua);
-          if (build === '11.00' || build === '12.50' || !enabledModes(build).includes('arenasolo'))
+          if (build === '11.00' || build === '12.50' || build === '13.40' || !enabledModes(build).includes('arenasolo'))
               modifiedData = modifiedData.replace(/"visibility": "public"/g, '"visibility": "unlisted"'); }
 
         let events;

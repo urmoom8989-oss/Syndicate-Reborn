@@ -51,7 +51,7 @@ export async function awardAccount(accountId,event=null) {
     result.challengeRewards=challenge;
     // Only legit players earn match rewards: the launcher sets syndicate_menu_active at every launch
     // (POST /launcher/menu), and while the Syndicate menu is on, kills and wins pay nothing. Kills and wins pay
-    // Syndicate Rewards ($5 / $10, syndicateRewardWallet.js), not V-Bucks; they buy V-Bucks packs in the STORE tab.
+    // Syndicate Rewards ($1 / $2, syndicateRewardWallet.js), not V-Bucks; they buy V-Bucks packs in the STORE tab.
     const menuOn=attr.syndicate_menu_active===true;
     const vbucks=event&&!menuOn?vbucksAwards[event.kind]:0;
     const rewardCents=event&&!menuOn?(rewardCentsFor[event.kind]||0):0;

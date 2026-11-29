@@ -70,15 +70,15 @@ public static class GameLauncher
         Starting = starting;
         StartingChanged?.Invoke();
     }
-    /// <summary>The builds Syndicate's Erbium server supports: the Chapter 1 slots and Chapter 2 Seasons 1 and 2.</summary>
+    /// <summary>The builds Syndicate's Erbium server supports: the Chapter 1 slots and Chapter 2 Seasons 1 to 3.</summary>
     public static readonly string[] SyndicateBuilds =
     {
-        "1.7.2", "1.8.2", "1.11", "2.5", "3.5.1", "4.5", "5.10", "6.20", "7.40", "8.50", "9.40", "11.00", "12.50"
+        "1.7.2", "1.8.2", "1.11", "2.5", "3.5.1", "4.5", "5.10", "6.20", "7.40", "8.50", "9.40", "11.00", "12.50", "13.40"
     };
 
     /// <summary>The supported builds, for messages.</summary>
     public const string SupportedBuildsText =
-        "Chapter 1: 1.7.2, 1.8.2, 1.11, 2.5, 3.5.1, 4.5, 5.10, 6.20, 7.40, 8.50, 9.40 or 10.40 CL-9380822; Chapter 2: 11.00 or 12.50";
+        "Chapter 1: 1.7.2, 1.8.2, 1.11, 2.5, 3.5.1, 4.5, 5.10, 6.20, 7.40, 8.50, 9.40 or 10.40 CL-9380822; Chapter 2: 11.00, 12.50 or 13.40";
 
     public static bool IsSyndicateBuild(string version) => SyndicateBuilds.Contains(version, StringComparer.OrdinalIgnoreCase);
 
@@ -455,6 +455,9 @@ public static class GameLauncher
             SeasonModes.WriteForBackend();
             ShopSettings.WriteForBackend();
             NewsSettings.WriteForBackend();
+            ChallengeWeeks.WriteForBackend();
+            StoreSettings.WriteForBackend();
+            LiveEvent.WriteForBackend();
             if (File.Exists(syndicateReadyFile)) File.Delete(syndicateReadyFile);
 
             syndicateRunId = Guid.NewGuid().ToString("N");
@@ -483,6 +486,9 @@ public static class GameLauncher
             if (SeasonModes.IsEnabled(build.Version, "stw")) hostInfo.Environment["SYNDICATE_STW_DEV"] = "1";
             else hostInfo.Environment.Remove("SYNDICATE_STW_DEV");
 #endif
+            // Settings > Match & bots > Live event: the event time, and near it the event's one mode.
+            LiveEvent.Apply(hostInfo, build.Version);
+            FloodLevel.Apply(hostInfo, build.Version);
             // Syndicate Studio open: its playlist, dev live data, and for a Studio match no bots and no bus.
             var studio = Studio.StudioSession.Current();
             studioPlaylist = Studio.StudioSession.Apply(hostInfo, studio, message => Record(message));
@@ -1185,6 +1191,8 @@ public static class GameLauncher
         else hostInfo.Environment.Remove("SYNDICATE_STW_DEV");
 #endif
         if (!standby && StwServer(hostInfo, options)) await SignInStwHostAsync(hostInfo, status, record);
+        LiveEvent.Apply(hostInfo, build.Version);
+        FloodLevel.Apply(hostInfo, build.Version);
         var studio = standby ? null : Studio.StudioSession.Current();
         string playlist = MatchOptions.ModeFromServerPlaylist(Studio.StudioSession.Apply(hostInfo, studio, record));
         if (!standby) HostLog = hostLog;

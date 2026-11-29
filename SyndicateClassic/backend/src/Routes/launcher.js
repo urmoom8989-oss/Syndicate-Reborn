@@ -4,6 +4,8 @@ import {shopItemsFor} from '../Utils/syndicateShopRotation.js';
 import {catalogFor,ownedIds,editLocker} from '../Utils/syndicateLockerEditor.js';
 import {openTravel,finishTravel,travelActive} from '../Utils/syndicateTravel.js';
 import {view as passView,purchase as buyPass} from '../Utils/syndicatePassShop.js';
+import {allBundles,bundleView} from '../Utils/syndicateStoreBundles.js';
+import {VBUCKS_PACKS,LEGACY_VBUCKS_PACKS,formatVbucks} from '../Utils/syndicateVbucksStore.js';
 import express from 'express';
 import {importLegacyFrom} from '../Utils/syndicateLegacyImport.js';
 import rateLimit from 'express-rate-limit';
@@ -26,7 +28,7 @@ import {achievementView,claimAchievement} from '../Utils/syndicateAchievements.j
 import {walletId as achWalletId,ensureSharedWallet as achEnsureWallet} from '../Utils/syndicateShopWallet.js';
 import {withAccountLock as achAccountLock} from '../Utils/syndicateAccountLock.js';
 import {fileURLToPath} from 'node:url';
-import {RESET_SEASONS,resetView,applySeasonReset,restoreRemovedPassItems,seasonLabel} from '../Utils/syndicateSeasonReset.js';
+import {RESET_SEASONS,resetView,applySeasonReset,restoreRemovedPassItems,seasonLabel,takeBackSeasonPass} from '../Utils/syndicateSeasonReset.js';
 
 const router = express.Router();
 const sessions = new Map();
@@ -289,6 +291,17 @@ router.post('/launcher/itemshop/items',safe(async(req,res)=>{
   for(const i of pool)if(!listed.has(i.id.toLowerCase()))items.push(i);
   res.json({items});
 }));
+// Settings > Item shop > STORE tab: every bundle the STORE tab can sell and every V-Bucks pack, for the launcher's
+// picker (Services/StoreSettings.cs writes the choice to store-settings.json, syndicateStoreBundles.js reads it).
+router.post('/launcher/store/bundles',safe(async(req,res)=>{
+  const accountId=achAccount(req);
+  const doc=accountId?await Profile.collection.findOne({accountId},{projection:{syndicatePassPurchases:1}}):null;
+  const names=(()=>{try{return JSON.parse(readFileSync(new URL('../local/syndicate-cosmetic-names.json',import.meta.url),'utf8'));}catch{return {};}})();
+  const bundles=allBundles().map(p=>({...bundleView(p,names),owned:!!doc?.syndicatePassPurchases?.[p.id]}));
+  const packs=[...new Set([...VBUCKS_PACKS,...LEGACY_VBUCKS_PACKS])].sort((x,y)=>x.quantity-y.quantity)
+    .map(p=>({id:String(p.quantity),title:formatVbucks(p.quantity)+' V-Bucks',cents:p.cents,seasons:VBUCKS_PACKS.includes(p)&&LEGACY_VBUCKS_PACKS.includes(p)?'every season':VBUCKS_PACKS.includes(p)?'Season 7 and later':'Seasons 1 to 6'}));
+  res.json({bundles,packs});
+}));
 router.post('/launcher/locker/state',safe(async(req,res)=>{
   const accountId=achAccount(req);if(!accountId)return res.status(401).json({message:'Please sign in again.'});
   const doc=await Profile.collection.findOne({accountId});if(!doc?.profiles?.athena)return res.status(404).json({message:'Profile missing.'});
@@ -418,7 +431,7 @@ router.post('/launcher/level',safe(async(req,res)=>{
  // The launcher passes the season it's showing. Seasons 0 (pre-season) and 1 have no progress of their own, so
  // they show the active season. Every other season's level/XP is either live (if active) or in its saved state.
  const want=Number(req.body?.season);
- const season=[2,3,4,5,6,7,8,9,10,11,12].includes(want)?want:active;
+ const season=[2,3,4,5,6,7,8,9,10,11,12,13].includes(want)?want:active;
  const src=season===active?a:(a.tilted_season_states?.[String(season)]?.attributes||{});
  const level=Math.max(1,Math.min(100,Math.floor(Number(src.level)||1)));
  const xp=Math.max(0,Math.floor(Number(src.xp)||0));
@@ -545,7 +558,7 @@ router.post('/launcher/seasonreset/status',safe(async(req,res)=>{
  const doc=await Profile.collection.findOne({accountId});if(!doc?.profiles?.athena)return res.status(404).json({message:'Profile missing.'});
  res.json(resetView(doc,Number(req.body?.season)));
 }));
-for(const operation of ['apply','restore'])router.post(`/launcher/seasonreset/${operation}`,safe(async(req,res)=>{
+for(const operation of ['apply','restore','takebackpass'])router.post(`/launcher/seasonreset/${operation}`,safe(async(req,res)=>{
  const accountId=achAccount(req);if(!accountId)return res.status(401).json({message:'Please sign in again.'});
  if(travelActive(accountId))return res.status(409).json({message:'Quit your friend\'s match to sync your account first.'});
  const season=Number(req.body?.season);
@@ -560,6 +573,7 @@ for(const operation of ['apply','restore'])router.post(`/launcher/seasonreset/${
     const a=doc.profiles.athena,c=doc.profiles.common_core,ar=a.rvn,cr=c.rvn;
     let outcome;
     if(operation==='apply')outcome=applySeasonReset(doc,season,{resetProgress,remove});
+    else if(operation==='takebackpass')outcome={...takeBackSeasonPass(doc,season),unsetPurchases:[]};
     else{
      if(a.stats.attributes.tilted_unlock_all)throw new Error('Switch this player to Progression first.');
      const added=restoreRemovedPassItems(doc.profiles,season);

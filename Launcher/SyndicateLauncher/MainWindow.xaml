@@ -3669,6 +3669,54 @@
 
                                                         <Border Height="1" Background="#14FFFFFF" Margin="0,22,0,18" />
 
+                                                        <!-- STORE tab (ViewModels/MainViewModel.Store.cs, Services/StoreSettings.cs, backend Utils/syndicateStoreBundles.js) -->
+                                                        <TextBlock Text="STORE tab" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                                        <TextBlock Text="Choose what the game's STORE tab sells: V-Bucks packs and bundles. Both are paid with Syndicate Rewards on the checkout page, and a bundle adds all its items to the locker."
+                                                                   FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                                        <TextBlock Text="V-BUCKS PACKS" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,4" />
+                                                        <ItemsControl ItemsSource="{Binding StorePacks}" Focusable="False">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <CheckBox Style="{StaticResource DarkCheckBox}" IsChecked="{Binding IsShown}" Margin="0,3" AutomationProperties.Name="{Binding Title}">
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <TextBlock Text="{Binding Title}" FontSize="12" Foreground="{DynamicResource TextBrush}" Width="130" />
+                                                                            <TextBlock Text="{Binding Detail}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" />
+                                                                        </StackPanel>
+                                                                    </CheckBox>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <DockPanel Margin="0,14,0,4">
+                                                            <TextBlock Text="BUNDLES" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
+                                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                                                <Button Style="{StaticResource GhostButton}" Height="30" Padding="12,0" Content="Load bundles" FontSize="11" FontWeight="Bold"
+                                                                        Command="{Binding LoadStoreBundlesCommand}" AutomationProperties.Name="Load the bundles the STORE tab can sell" />
+                                                                <Button Style="{StaticResource GhostButton}" Height="30" Padding="12,0" Margin="8,0,0,0" Content="All" FontSize="11" FontWeight="Bold"
+                                                                        Command="{Binding PickAllStoreBundlesCommand}" ToolTip="Sell every bundle in the STORE tab" />
+                                                                <Button Style="{StaticResource GhostButton}" Height="30" Padding="12,0" Margin="8,0,0,0" Content="None" FontSize="11" FontWeight="Bold"
+                                                                        Command="{Binding ClearStoreBundlesCommand}" ToolTip="Take every bundle out of the STORE tab" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                        <ScrollViewer MaxHeight="300" VerticalScrollBarVisibility="Auto" Visibility="{Binding HasStoreBundles, Converter={StaticResource BoolToVis}}">
+                                                            <ItemsControl ItemsSource="{Binding StoreBundles}" Focusable="False">
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <CheckBox Style="{StaticResource DarkCheckBox}" IsChecked="{Binding IsPicked}" Margin="0,4" AutomationProperties.Name="{Binding Title}">
+                                                                            <StackPanel>
+                                                                                <TextBlock Text="{Binding Title}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                                                                <TextBlock Text="{Binding Details}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" />
+                                                                                <TextBlock Text="{Binding ItemList}" FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" MaxWidth="520" HorizontalAlignment="Left" />
+                                                                            </StackPanel>
+                                                                        </CheckBox>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </ScrollViewer>
+                                                        <TextBlock Text="{Binding StoreSummary}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                                        <TextBlock Text="{Binding StoreNote}" FontSize="11" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+                                                        <Border Height="1" Background="#14FFFFFF" Margin="0,22,0,18" />
+
                                                         <!-- Locker (Views/CosmeticsView.xaml, MainViewModel.Cosmetics.cs, backend Utils/syndicateLockerEditor.js) -->
                                                         <TextBlock Text="Locker" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
                                                         <TextBlock Text="Choose which cosmetics are in the selected player's locker: everything in the season's game files, with pictures (online). Outfits you add come with all their styles."
@@ -3695,6 +3743,85 @@
                                                             </StackPanel>
                                                         </Button>
                                                         <TextBlock Text="{Binding NewsSummary}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" Margin="0,8,0,0" />
+
+                                                        <Border Height="1" Background="#14FFFFFF" Margin="0,22,0,18" />
+
+                                                        <!-- Challenge weeks (ViewModels/MainViewModel.ChallengeWeeks.cs, Services/ChallengeWeeks.cs, backend Utils/syndicateChallengeWeeks.js) -->
+                                                        <TextBlock Text="Challenge weeks" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                                        <TextBlock Text="Choose which weeks of weekly challenges are unlocked, for every season. A locked week's challenges are not in the game until you unlock it; progress already made is kept."
+                                                                   FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                                        <DockPanel Margin="0,0,0,8">
+                                                            <TextBlock Text="Season" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Width="120" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="Lock all" FontSize="11" FontWeight="Bold"
+                                                                    Command="{Binding LockAllChallengeWeeksCommand}" ToolTip="Lock every week of this season" />
+                                                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Content="Unlock all" FontSize="11" FontWeight="Bold"
+                                                                    Command="{Binding UnlockAllChallengeWeeksCommand}" ToolTip="Unlock every week of this season" />
+                                                            <ComboBox Style="{StaticResource DarkComboBox}" Height="32" FontSize="12"
+                                                                      ItemsSource="{Binding ChallengeWeekSeasons}" SelectedItem="{Binding SelectedChallengeWeekSeason, Mode=TwoWay}"
+                                                                      AutomationProperties.Name="Season for challenge weeks" />
+                                                        </DockPanel>
+                                                        <ItemsControl ItemsSource="{Binding ChallengeWeekToggles}" Focusable="False" Margin="120,0,0,0">
+                                                            <ItemsControl.ItemsPanel>
+                                                                <ItemsPanelTemplate>
+                                                                    <UniformGrid Columns="5" />
+                                                                </ItemsPanelTemplate>
+                                                            </ItemsControl.ItemsPanel>
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <CheckBox Style="{StaticResource DarkCheckBox}" IsChecked="{Binding IsUnlocked}" Margin="0,3" AutomationProperties.Name="{Binding Label}">
+                                                                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextBrush}" />
+                                                                    </CheckBox>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <TextBlock Text="{Binding ChallengeWeeksNote}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="120,8,0,0" />
+
+                                                        <Border Height="1" Background="#14FFFFFF" Margin="0,22,0,18" />
+
+                                                        <!-- Live event (ViewModels/MainViewModel.LiveEvent.cs, Services/LiveEvent.cs, backend Utils/syndicateLiveEvent.js, Erbium SyndicateLiveEvent.h) -->
+                                                        <CheckBox Style="{StaticResource SwitchToggle}" IsChecked="{Binding LiveEventEnabled}" AutomationProperties.Name="Live event mode">
+                                                            <StackPanel>
+                                                                <TextBlock Text="Live event mode" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                                                <TextBlock Text="Hold a season's live event at a time you set. From 30 minutes before it, that season offers one game mode only: bots are still there, but no player or bot takes damage and there is no storm. When the timer hits zero, the season's event starts."
+                                                                           FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                                                            </StackPanel>
+                                                        </CheckBox>
+                                                        <DockPanel Margin="0,12,0,8">
+                                                            <TextBlock Text="Event" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Width="120" />
+                                                            <ComboBox Style="{StaticResource DarkComboBox}" Height="32" FontSize="12" DisplayMemberPath="Label"
+                                                                      ItemsSource="{Binding LiveEventChoices}" SelectedItem="{Binding SelectedLiveEvent, Mode=TwoWay}"
+                                                                      AutomationProperties.Name="Which season's live event" />
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,0,0,8">
+                                                            <TextBlock Text="Starts" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Width="120" />
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBox Style="{StaticResource GlassTextBox}" Width="120" Text="{Binding LiveEventDate, UpdateSourceTrigger=PropertyChanged}"
+                                                                         ToolTip="Date, for example 2026-12-31" AutomationProperties.Name="Event date" />
+                                                                <TextBox Style="{StaticResource GlassTextBox}" Width="80" Margin="8,0,0,0" Text="{Binding LiveEventTime, UpdateSourceTrigger=PropertyChanged}"
+                                                                         ToolTip="Time, 24-hour, for example 20:00" AutomationProperties.Name="Event time" />
+                                                                <TextBlock Text="your PC's time, 24-hour" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,0,0,4">
+                                                            <TextBlock Text="Event mode" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Width="120" />
+                                                            <ComboBox Style="{StaticResource DarkComboBox}" Height="32" FontSize="12" Width="220" HorizontalAlignment="Left" DisplayMemberPath="Name"
+                                                                      ItemsSource="{Binding LiveEventModes}" SelectedItem="{Binding SelectedLiveEventMode, Mode=TwoWay}"
+                                                                      AutomationProperties.Name="The one mode the lobby offers during the event" />
+                                                        </DockPanel>
+                                                        <TextBlock Text="{Binding LiveEventStatus}" FontSize="11" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="120,6,0,0" />
+
+                                                        <Border Height="1" Background="#14FFFFFF" Margin="0,22,0,18" />
+
+                                                        <!-- Chapter 2 Season 3 water (ViewModels/MainViewModel.LiveEvent.cs, Services/FloodLevel.cs, Erbium SyndicateWaterLevelTick) -->
+                                                        <TextBlock Text="Chapter 2 Season 3 water" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                                        <TextBlock Text="How flooded the island is in Chapter 2 Season 3 (13.40). The match server sets the water level when the match loads; it applies from the next match."
+                                                                   FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,4,0,10" />
+                                                        <DockPanel>
+                                                            <TextBlock Text="Water level" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Width="120" />
+                                                            <ComboBox Style="{StaticResource DarkComboBox}" Height="32" FontSize="12" Width="320" HorizontalAlignment="Left" DisplayMemberPath="Name"
+                                                                      ItemsSource="{Binding FloodChoices}" SelectedItem="{Binding SelectedFlood, Mode=TwoWay}"
+                                                                      AutomationProperties.Name="Chapter 2 Season 3 water level" />
+                                                        </DockPanel>
                                                     </StackPanel>
                                                 </Border>
 
@@ -5411,6 +5538,14 @@
                             <!-- What will happen -->
                             <StackPanel Grid.Row="5" Margin="0,10,0,0">
                                 <TextBlock Text="{Binding SeasonResetPlan}" FontSize="11.5" Foreground="#B4B4B4" TextWrapping="Wrap" LineHeight="17" />
+                                <DockPanel Margin="0,8,0,0">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Height="30" Padding="12,0" Margin="10,0,0,0" FontSize="11" FontWeight="Bold"
+                                            Content="{Binding TakeBackPassText}" Command="{Binding TakeBackPassCommand}"
+                                            Visibility="{Binding SeasonResetOwnsPass, Converter={StaticResource BoolToVis}}"
+                                            ToolTip="The season stops owning its Battle Pass, so it has to be bought in the game again. V-Bucks paid for it in the game come back; items already received stay."
+                                            AutomationProperties.Name="Take back the Battle Pass" />
+                                    <TextBlock Text="{Binding SeasonResetPassStatus}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </DockPanel>
                                 <TextBlock Text="{Binding SeasonResetPassNote}" FontSize="11" Foreground="{DynamicResource WarnBrush}" TextWrapping="Wrap"
                                            Margin="0,4,0,0" Visibility="{Binding HasSeasonResetPassNote, Converter={StaticResource BoolToVis}}" />
                                 <TextBlock Text="{Binding SeasonResetDone}" FontSize="11" Foreground="{DynamicResource SuccessBrush}" TextWrapping="Wrap"

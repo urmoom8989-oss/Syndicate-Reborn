@@ -147,7 +147,7 @@ namespace SpectraBots
     inline void CommitBotDamageAttribute(AFortPlayerPawnAthena* Pawn,const char* Name,float Value);
     // Seasons 6.20, 7.40, 8.50, 9.40 and 10.31 run the Season 5 bot behaviour (same island family,
     // loot taken from each build's own loot table). Not yet validated in game like Seasons 1-5.
-    inline bool NewBotSeason() { const auto V=VersionInfo.FortniteVersion; return V>=6 && V<13; } // <13 includes Chapter 2 Season 2 (12.50)
+    inline bool NewBotSeason() { const auto V=VersionInfo.FortniteVersion; return V>=6 && V<14; } // <14 includes Chapter 2 Seasons 2 and 3 (12.50, 13.40)
     inline bool Season5Like() { return VersionInfo.FortniteVersion==5.10 || NewBotSeason(); }
     // Pre-season (1.7.2) and Season 1 (1.8.x) run the same legacy paths as 1.11.
     inline bool EarlyChapterOne(){const auto V=VersionInfo.FortniteVersion;return V==1.72 || V==1.8 || V==1.81 || V==1.82;}
@@ -1408,7 +1408,7 @@ namespace SpectraBots
         if(!in){Done=true;return;} // no active custom map for this season: nothing to load
         // Spawning works only on UE4 builds (Erbium is UE4). Wait a few seconds for the build-piece classes to
         // be available before committing, so an early match-start frame doesn't skip everything.
-        const bool canBuild = VersionInfo.FortniteVersion>=1 && VersionInfo.FortniteVersion<13;
+        const bool canBuild = VersionInfo.FortniteVersion>=1 && VersionInfo.FortniteVersion<14;
         static int Tries=0;
         // Pieces need a real player owner + team to replicate and render, so wait until a human has loaded in.
         int HostTeam=-1;auto Host=MapEditorHost(W,HostTeam);
@@ -1465,7 +1465,7 @@ namespace SpectraBots
     // give it a fresh GUID string. The shared reference count is pinned high
     // so the engine never frees this memory. Distinct IDs stop the client's
     // name cache from showing one name for every bot.
-    inline bool CloneBotIdBuild(){return VersionInfo.FortniteVersion>=7.0 && VersionInfo.FortniteVersion<13.0;}
+    inline bool CloneBotIdBuild(){return VersionInfo.FortniteVersion>=7.0 && VersionInfo.FortniteVersion<14.0;}
     struct SyndicateIdTemplate{uint8 Obj[64];void* CtrlVft=nullptr;int StrOff=8;bool Ready=false;bool Rejected=false;char Dump[200]{};};
     inline SyndicateIdTemplate& BotIdTemplate(){static SyndicateIdTemplate T;return T;}
     inline bool ValidIdString(uint8* At){

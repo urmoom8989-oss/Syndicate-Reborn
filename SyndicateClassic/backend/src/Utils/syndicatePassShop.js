@@ -5,6 +5,7 @@ import {withAccountLock} from './syndicateAccountLock.js';
 import {activeSeason,unlockSeasonPass} from './syndicateSeasonState.js';
 import {season1Offers} from './syndicateSeason1Shop.js';
 import {ownedSnapshot,addedLoot,addRewardGift} from './syndicatePurchaseGift.js';
+import {rewardBalance,spendReward,formatDollars} from './syndicateRewardWallet.js';
 const read=p=>JSON.parse(fs.readFileSync(new URL(p,import.meta.url),'utf8'));
 const names=read('../local/syndicate-cosmetic-names.json');
 const categories={AthenaCharacter:'Outfits',AthenaBackpack:'Back blings',AthenaPickaxe:'Pickaxes',AthenaGlider:'Gliders',AthenaDance:'Emotes',AthenaSkyDiveContrail:'Contrails',AthenaLoadingScreen:'Loading screens',AthenaItemWrap:'Wraps',HomebaseBannerIcon:'Banners',Currency:'V-Bucks',Token:'Boosts'};
@@ -103,6 +104,35 @@ function itemView(r){const [type,id]=r.templateId.split(':');return {...r,name:n
 // The level the Season Shop checks in game (syndicateSeason1Purchase.js): the profile level Fortnite shows.
 const playerLevel=profiles=>Math.max(0,Number(profiles?.athena?.stats?.attributes?.level)||0);
 export function view(doc){const level=playerLevel(doc.profiles);return {balance:balance(doc.profiles),level,passes:catalog.map(p=>({...p,rewards:p.rewards.map(itemView),owned:!!doc.syndicatePassPurchases?.[p.id],locked:!!p.minLevel&&level<p.minLevel}))};}
+// Adds a pass's or pack's items to the profiles (styles too, for items already owned) and returns the loot for the
+// in-game reward pop-up. Used by purchase() and by the STORE tab's bundles (buyBundleWithRewards).
+function grantRewards(a,c,pass){
+ const before=ownedSnapshot(a),styled=[];
+ for(const reward of pass.rewards){
+  const id=reward.templateId;const target=/^(Currency:|HomebaseBanner)/i.test(id)?c:a;
+  const existing=Object.values(target.items).find(i=>i.templateId?.toLowerCase()===id.toLowerCase());
+  const stack=/^(Currency|Token):/i.test(id);
+  const styles=Array.isArray(reward.variants)?reward.variants:[];
+  if(existing){
+   if(stack)existing.quantity+=reward.quantity;
+   // Owned already: the bundle's styles are added to it (owned, and worn).
+   for(const v of styles){existing.attributes??={};const list=existing.attributes.variants??=[];
+    let entry=list.find(e=>String(e.channel).toLowerCase()===v.channel.toLowerCase());
+    if(!entry)list.push(entry={channel:v.channel,active:v.active,owned:[]});
+    for(const tag of v.owned)if(!entry.owned.includes(tag))entry.owned.push(tag);
+    entry.active=v.active;styled.push(existing);}
+   continue;
+  }
+  target.items[randomUUID()]={templateId:id,quantity:reward.quantity,attributes:{item_seen:false,level:1,xp:0,variants:styles.map(v=>({channel:v.channel,active:v.active,owned:[...v.owned]})),favorite:false,...(/^Currency:/i.test(id)?{platform:'Shared'}:{})}};
+ }
+ // Buying a pass while its season is active unlocks that season's Battle Pass now;
+ // other seasons are unlocked when the player switches to them in Fortnite.js.
+ const boughtSeason=pass.id==='chapter2-season1'?11:pass.id==='chapter2-season2'?12:/^season(\d+)$/i.test(pass.id)&&Number(pass.id.slice(6))!==1?Number(pass.id.slice(6)):0;
+ if(boughtSeason && activeSeason(a)===boughtSeason)unlockSeasonPass(a,boughtSeason);
+ const loot=addedLoot(a,before);
+ for(const item of new Set(styled)){const guid=Object.keys(a.items).find(k=>a.items[k]===item);if(guid && !loot.some(l=>l.itemGuid===guid))loot.push({itemType:item.templateId,itemGuid:guid,itemProfile:'athena',quantity:1});}
+ return loot;
+}
 export async function purchase(accountId,passId){
  const pass=catalog.find(p=>p.id===passId);if(!pass)throw new Error('Unknown battle pass.');
  return withAccountLock(accountId,async()=>{
@@ -113,30 +143,7 @@ export async function purchase(accountId,passId){
   if(balance(doc.profiles)<pass.price)throw new Error('Not enough V-Bucks.');
   const a=doc.profiles.athena,c=doc.profiles.common_core,ar=a.rvn,cr=c.rvn;
   let remaining=pass.price;for(const item of wallets(doc.profiles)){const take=Math.min(remaining,item.quantity);item.quantity-=take;remaining-=take;if(!remaining)break;}
-  const before=ownedSnapshot(a),styled=[];
-  for(const reward of pass.rewards){
-   const id=reward.templateId;const target=/^(Currency:|HomebaseBanner)/i.test(id)?c:a;
-   const existing=Object.values(target.items).find(i=>i.templateId?.toLowerCase()===id.toLowerCase());
-   const stack=/^(Currency|Token):/i.test(id);
-   const styles=Array.isArray(reward.variants)?reward.variants:[];
-   if(existing){
-    if(stack)existing.quantity+=reward.quantity;
-    // Owned already: the bundle's styles are added to it (owned, and worn).
-    for(const v of styles){existing.attributes??={};const list=existing.attributes.variants??=[];
-     let entry=list.find(e=>String(e.channel).toLowerCase()===v.channel.toLowerCase());
-     if(!entry)list.push(entry={channel:v.channel,active:v.active,owned:[]});
-     for(const tag of v.owned)if(!entry.owned.includes(tag))entry.owned.push(tag);
-     entry.active=v.active;styled.push(existing);}
-    continue;
-   }
-   target.items[randomUUID()]={templateId:id,quantity:reward.quantity,attributes:{item_seen:false,level:1,xp:0,variants:styles.map(v=>({channel:v.channel,active:v.active,owned:[...v.owned]})),favorite:false,...(/^Currency:/i.test(id)?{platform:'Shared'}:{})}};
-  }
-  // Buying a pass while its season is active unlocks that season's Battle Pass now;
-  // other seasons are unlocked when the player switches to them in Fortnite.js.
-  const boughtSeason=pass.id==='chapter2-season1'?11:pass.id==='chapter2-season2'?12:/^season(\d+)$/i.test(pass.id)&&Number(pass.id.slice(6))!==1?Number(pass.id.slice(6)):0;
-  if(boughtSeason && activeSeason(a)===boughtSeason)unlockSeasonPass(a,boughtSeason);
-  const loot=addedLoot(a,before);
-  for(const item of new Set(styled)){const guid=Object.keys(a.items).find(k=>a.items[k]===item);if(guid && !loot.some(l=>l.itemGuid===guid))loot.push({itemType:item.templateId,itemGuid:guid,itemProfile:'athena',quantity:1});}
+  const loot=grantRewards(a,c,pass);
   addRewardGift(c,loot,pass.title,pass.kind==='pack'?'Your pack is ready.':'Your battle pass rewards are ready.'); // reward pop-up in game
   for(const profile of [a,c]){profile.rvn++;profile.commandRevision++;profile.updated=new Date().toISOString();}
   const receipt={price:pass.price,purchasedAt:new Date().toISOString()};
@@ -145,4 +152,31 @@ export async function purchase(accountId,passId){
  }
  throw new Error('Your balance changed. Refresh and try again.');
  });
+}
+// The STORE tab's bundles (syndicateStoreBundles.js): a pack bought on Syndicate's checkout page, paid with Syndicate
+// Rewards (cents) instead of V-Bucks. A pack the account already bought is not charged again.
+export async function buyBundleWithRewards(accountId,packId,cents){
+ const pass=catalog.find(p=>p.id===packId&&p.kind==='pack');if(!pass)throw new Error('Unknown bundle.');
+ if(!Number.isSafeInteger(cents)||cents<=0)throw new Error('This bundle has no price.');
+ return withAccountLock(accountId,async()=>{
+ for(let attempt=0;attempt<8;attempt++){
+  const doc=await Profile.collection.findOne({accountId});if(!doc?.profiles?.athena||!doc.profiles.common_core)throw new Error('No Fortnite profile for this account yet.');
+  if(doc.syndicatePassPurchases?.[packId])throw new Error('You already own this bundle. Nothing was charged.');
+  const a=doc.profiles.athena,c=doc.profiles.common_core,ar=a.rvn,cr=c.rvn;
+  const have=rewardBalance(c);
+  if(!spendReward(c,cents))throw new Error(`Not enough Syndicate Rewards: this bundle costs $${(cents/100).toFixed(2)} and you have ${formatDollars(have)}. Earn $1 for every elimination and $2 for every Victory Royale.`);
+  const loot=grantRewards(a,c,pass);
+  addRewardGift(c,loot,pass.title,'Your bundle is ready.');
+  for(const profile of [a,c]){profile.rvn=(Number(profile.rvn)||0)+1;profile.commandRevision=(Number(profile.commandRevision)||0)+1;profile.updated=new Date().toISOString();}
+  const receipt={price:0,cents,paidWith:'syndicate_rewards',purchasedAt:new Date().toISOString()};
+  const saved=await Profile.collection.updateOne({accountId,'profiles.athena.rvn':ar,'profiles.common_core.rvn':cr,[`syndicatePassPurchases.${packId}`]:{$exists:false}},{$set:{'profiles.athena':a,'profiles.common_core':c,[`syndicatePassPurchases.${packId}`]:receipt}});
+  if(saved.modifiedCount){if(global.giftReceived)global.giftReceived[accountId]=true;return {pack:pass,items:loot.length,rewards:rewardBalance(c)};}
+ }
+ throw new Error('Your profile is busy. Try again.');
+ });
+}
+// Whether the account owns a pack already (STORE tab checkout).
+export async function ownsPack(accountId,packId){
+ const doc=await Profile.collection.findOne({accountId},{projection:{[`syndicatePassPurchases.${packId}`]:1}});
+ return !!doc?.syndicatePassPurchases?.[packId];
 }

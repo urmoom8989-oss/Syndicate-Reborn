@@ -12,7 +12,7 @@ import {arenaDivision} from './syndicateArena.js';
 
 const file = fileURLToPath(new URL('../../../Runtime/Server/arena-session.json', import.meta.url));
 export const arenaEventId = 'cjdz2smhk34dtjpq8x3jh91n'; // LG_ARENA_SOLO in local/events/Events.json
-const seasons = {'8.50': 8, '9.40': 9, '10.31': 10, '10.40': 10, '11.00': 11, '12.50': 12};
+const seasons = {'8.50': 8, '9.40': 9, '10.31': 10, '10.40': 10, '11.00': 11, '12.50': 12, '13.40': 13};
 
 export async function writeArenaSession(accountId, build) {
   const season = seasons[build]; if (!season) return;

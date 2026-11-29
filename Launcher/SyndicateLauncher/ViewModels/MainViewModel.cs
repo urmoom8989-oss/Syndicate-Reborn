@@ -113,6 +113,9 @@ public sealed partial class MainViewModel : ViewModelBase
         InitializeGameModes();
         InitializeItemShop();
         InitializeNews();
+        InitializeChallengeWeeks();
+        InitializeStore();
+        InitializeLiveEvent();
         foreach (var profile in _settings.Profiles)
         {
             ProfileAvatars.Ensure(profile);

@@ -28,6 +28,8 @@ void SyndicateOutfitWatchdog();
 void SyndicateLeanTick();
 void SyndicateNativeHenchmanTick();
 void SyndicateSeasonXClientTick();
+void SyndicateLiveEventTick();
+void SyndicateWaterLevelTick();
 bool RemoveSyndicateHumanFromBotMatch(AFortPlayerControllerAthena* PC) { return SpectraBots::RemoveHumanFromBotMatch(PC); }
 bool SyndicateHumanTeamWantsFill(int Team) { return SpectraBots::HumanTeamWantsFill(Team); }
 
@@ -825,7 +827,7 @@ void UNetDriver::TickFlush(UNetDriver* Driver, float DeltaSeconds)
         }
     }
     if (UWorld::GetWorld() && Driver == UWorld::GetWorld()->NetDriver)
-        { auto T0=SyndicateNowMs(); SpectraBots::Tick(DeltaSeconds); SyndicateNativeHenchmanTick(); SyndicateOutfitWatchdog(); SyndicateLeanTick(); SyndicateSeasonXClientTick(); SyndicateChallengeTick(DeltaSeconds); RecoverNewSeasonFourKnocks(Driver); SyndicateSettleLandedGliders(Driver,DeltaSeconds); SyndicateTuneBandwidth(Driver); SpectraBots::PerfBotMs+=SyndicateNowMs()-T0; ++SpectraBots::PerfFrames; SpectraBots::PerfRepPath="custom"; }
+        { auto T0=SyndicateNowMs(); SpectraBots::Tick(DeltaSeconds); SyndicateNativeHenchmanTick(); SyndicateOutfitWatchdog(); SyndicateLeanTick(); SyndicateSeasonXClientTick(); SyndicateLiveEventTick(); SyndicateWaterLevelTick(); SyndicateChallengeTick(DeltaSeconds); RecoverNewSeasonFourKnocks(Driver); SyndicateSettleLandedGliders(Driver,DeltaSeconds); SyndicateTuneBandwidth(Driver); SpectraBots::PerfBotMs+=SyndicateNowMs()-T0; ++SpectraBots::PerfFrames; SpectraBots::PerfRepPath="custom"; }
 	// Launcher-managed Season 2 hosts have no operator window to start the bus.
 	static const bool syndicateManaged = GetEnvironmentVariableW(L"TILTED_SERVER_READY_FILE", nullptr, 0) > 0;
 	static const bool syndicateStudio = []{wchar_t V[4]{};return GetEnvironmentVariableW(L"TILTED_STUDIO",V,4)==1 && V[0]==L'1';}();
@@ -969,7 +971,7 @@ void UNetDriver::TickFlush__RepGraph(UNetDriver* Driver, float DeltaSeconds)
     }
     // Season 4 uses this replication path, rather than the legacy tick.
     if (UWorld::GetWorld() && Driver == UWorld::GetWorld()->NetDriver)
-        { auto T0=SyndicateNowMs(); SpectraBots::Tick(DeltaSeconds); SyndicateNativeHenchmanTick(); SyndicateOutfitWatchdog(); SyndicateLeanTick(); SyndicateSeasonXClientTick(); SyndicateChallengeTick(DeltaSeconds); SyndicateSettleLandedGliders(Driver,DeltaSeconds); SyndicateTuneBandwidth(Driver); SpectraBots::PerfBotMs+=SyndicateNowMs()-T0; ++SpectraBots::PerfFrames; SpectraBots::PerfRepPath="repgraph"; }
+        { auto T0=SyndicateNowMs(); SpectraBots::Tick(DeltaSeconds); SyndicateNativeHenchmanTick(); SyndicateOutfitWatchdog(); SyndicateLeanTick(); SyndicateSeasonXClientTick(); SyndicateLiveEventTick(); SyndicateWaterLevelTick(); SyndicateChallengeTick(DeltaSeconds); SyndicateSettleLandedGliders(Driver,DeltaSeconds); SyndicateTuneBandwidth(Driver); SpectraBots::PerfBotMs+=SyndicateNowMs()-T0; ++SpectraBots::PerfFrames; SpectraBots::PerfRepPath="repgraph"; }
 	if (Driver->ReplicationDriver)
 	{
 		// this is our main netdriver

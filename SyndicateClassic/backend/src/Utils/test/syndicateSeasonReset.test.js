@@ -106,3 +106,26 @@ test('Season 2 knight shields leave with their outfit', () => {
   assert.equal(owns(doc, 'AthenaBackpack:bid_004_blackknight'), false);
   assert.ok(captureSeason(doc.profiles.athena));
 });
+
+test('a bought Battle Pass can be taken back, with its V-Bucks', async () => {
+  const { takeBackSeasonPass, seasonView } = await import('../syndicateSeasonReset.js');
+  const { markPassBought, passBought } = await import('../syndicateSeasonState.js');
+  const athena = { stats: { attributes: { tilted_active_season: 4, book_purchased: true } }, items: {} };
+  const common = { items: { 'Currency:MtxPurchased': { templateId: 'Currency:MtxPurchased', quantity: 50 } } };
+  markPassBought(athena, 4, 'game', 950);
+  const doc = { profiles: { athena, common_core: common }, syndicatePassPurchases: {} };
+  assert.equal(seasonView(doc, 4).battlePass.owned, true);
+  const out = takeBackSeasonPass(doc, 4);
+  assert.equal(out.refund, 950);
+  assert.equal(passBought(athena, 4), false);
+  assert.equal(athena.stats.attributes.book_purchased, false);
+  assert.equal(common.items['Currency:MtxPurchased'].quantity, 1000);
+  assert.throws(() => takeBackSeasonPass(doc, 4), /does not own/);
+  // An older save marked only true: taken back, nothing refunded.
+  athena.stats.attributes.tilted_passes_bought[5] = true;
+  assert.equal(takeBackSeasonPass(doc, 5).refund, 0);
+  // A Complete Pass from the launcher is given back through the progress reset instead.
+  markPassBought(athena, 6, 'launcher complete pass', 0);
+  doc.syndicatePassPurchases.season6 = { price: 2500 };
+  assert.throws(() => takeBackSeasonPass(doc, 6), /Complete Pass/);
+});

@@ -11,10 +11,10 @@
 // Unlock All players must switch to Progression first (Unlock All puts every cosmetic back on every launch).
 // Everything here works on the profile objects only; the route reads and saves them.
 import fs from 'node:fs';
-import {activeSeason,captureSeason,putSeason,freshSeasonState} from './syndicateSeasonState.js';
+import {activeSeason,captureSeason,putSeason,freshSeasonState,passRecord,takeBackPass} from './syndicateSeasonState.js';
 import {walletId,ensureSharedWallet} from './syndicateShopWallet.js';
 
-export const RESET_SEASONS = Object.freeze([2,3,4,5,6,7,8,9,10,11,12]);
+export const RESET_SEASONS = Object.freeze([2,3,4,5,6,7,8,9,10,11,12,13]);
 export const seasonLabel = s => s===10?'Season X':s===11?'Chapter 2 Season 1':s===12?'Chapter 2 Season 2':'Season '+s;
 const tierCap = s => s===2?70:100;
 const lower = v => String(v||'').toLowerCase();
@@ -89,7 +89,7 @@ function setRemoved(attributes,season,set){
  if(Object.keys(all).length)attributes.tilted_removed_pass_items=all;else delete attributes.tilted_removed_pass_items;
 }
 // Launcher pass bundles that unlock this season (syndicatePassShop.js ids, as Routes/Fortnite.js checks them).
-export const passIdsFor = s => s===11?['chapter2-season1','season11']:s===12?['chapter2-season2','season12']:['season'+s];
+export const passIdsFor = s => s===11?['chapter2-season1','season11']:s===12?['chapter2-season2','season12']:s===13?['chapter2-season3','season13']:['season'+s];
 function ownedIds(profiles){
  const ids=new Set();
  for(const profile of [profiles?.athena,profiles?.common_core])
@@ -106,7 +106,8 @@ export function seasonView(doc,season){
  const typeRank=t=>{const n=TYPE_ORDER.indexOf(t);return n<0?TYPE_ORDER.length:n;};
  items.sort((x,y)=>typeRank(x.type)-typeRank(y.type)||x.tier-y.tier||x.name.localeCompare(y.name));
  const purchase=passIdsFor(season).map(id=>doc.syndicatePassPurchases?.[id]).find(Boolean);
- return {season,label:seasonLabel(season),active:active===season,played:!!src,
+ const pass=passRecord(athena,season);
+ return {season,label:seasonLabel(season),active:active===season,played:!!src,battlePass:pass?{owned:true,how:pass.how,price:pass.price,at:pass.at}:{owned:false},
   level:Math.max(0,Math.floor(Number(src?.level)||0)),tier:Math.max(0,Math.min(tierCap(season),Math.floor(Number(src?.book_level)||0))),
   completePass:purchase?{price:Math.max(0,Math.floor(Number(purchase.price)||0))}:null,
   owned:items.filter(i=>i.owned).length,removed:items.filter(i=>i.removed).length,total:items.length,items};
@@ -182,6 +183,26 @@ function refundCompletePass(doc,season){
   c.items[walletId].quantity=total;
  }
  return {ids,refund};
+}
+
+// Reset season > Take back the Battle Pass: the season stops owning its pass, so it has to be bought again. V-Bucks
+// paid for it in the game come back; a pass that came with the launcher's Complete Pass is taken back by resetting the
+// season's progress instead (that refunds the Complete Pass). Items already received stay in the locker.
+export function takeBackSeasonPass(doc,season){
+ if(!RESET_SEASONS.includes(season))throw Error('Pick a season from the list.');
+ const athena=doc.profiles.athena;
+ if(passIdsFor(season).some(id=>doc.syndicatePassPurchases?.[id]))
+  throw Error(seasonLabel(season)+"'s Battle Pass came with the Complete Pass you bought in the launcher. Turn on the progress reset to give it back (the Complete Pass is refunded).");
+ const record=takeBackPass(athena,season);
+ if(!record)throw Error('This player does not own the '+seasonLabel(season)+' Battle Pass.');
+ const refund=/^game/.test(record.how)?record.price:0;
+ if(refund>0){
+  const c=doc.profiles.common_core;ensureSharedWallet(c);
+  const total=(Number(c.items[walletId].quantity)||0)+refund;
+  if(!Number.isSafeInteger(total))throw Error('V-Bucks balance overflow.');
+  c.items[walletId].quantity=total;
+ }
+ return {refund,message:seasonLabel(season)+"'s Battle Pass is taken back: buy it in the game to get its paid tiers again"+(refund?`; ${refund.toLocaleString('en-US')} V-Bucks refunded`:'')+'. Items you already have stay in the locker.'};
 }
 
 // One launcher request. Mutates doc.profiles; returns what the route must save and tell the player.

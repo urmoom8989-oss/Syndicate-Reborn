@@ -167,5 +167,21 @@
    "description": "Chapter 2 - Season 2 through April 16.",
    "displayAssetPath": "/Game/Catalog/DisplayAssets/DA_BR_Season12_BattlePassWithLevels.DA_BR_Season12_BattlePassWithLevels"
   }
+ },
+ "13": {
+  "pass": {
+   "devName": "BR.Season13.BattlePass.01",
+   "title": "Battle Pass",
+   "shortDescription": "Chapter 2 - Season 3",
+   "description": "Chapter 2 - Season 3 through August 27.",
+   "displayAssetPath": "/Game/Catalog/DisplayAssets/DA_BR_Season13_BattlePass.DA_BR_Season13_BattlePass"
+  },
+  "bundle": {
+   "devName": "BR.Season13.BattleBundle.01",
+   "title": "Battle Bundle",
+   "shortDescription": "Battle Pass + 25 tiers!",
+   "description": "Chapter 2 - Season 3 through August 27.",
+   "displayAssetPath": "/Game/Catalog/DisplayAssets/DA_BR_Season13_BattlePassWithLevels.DA_BR_Season13_BattlePassWithLevels"
+  }
  }
 }

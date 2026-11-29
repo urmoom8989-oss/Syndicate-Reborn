@@ -3026,8 +3026,11 @@ namespace {
     struct LobbyWatch {
         const UObject* Last = nullptr; int32 LastIndex = -1;
         bool Up() {
+            // Season 6 and later: the native AthenaTopBar. Seasons 4 and 5 have no such class; their lobby's top bar is
+            // the TopBar_C widget (5.10 widget list), so the renamed tiles and the console waited for ever there.
             static const UClass* TopBar = nullptr;
             if (!TopBar) TopBar = FindClass("AthenaTopBar");
+            if (!TopBar) TopBar = FindClass("TopBar_C");
             if (!TopBar) return false;
             if (Last && TUObjectArray::GetObjectByIndex(LastIndex) == Last && StoreLive(Last) && Last->IsA(TopBar)) return true;
             Last = StoreFindLiveOf(TopBar); LastIndex = Last ? Last->Index : -1;
@@ -3130,6 +3133,25 @@ namespace {
         memcpy(Out, Buf + RetOff, 0x18);
         return *(void**)Out != nullptr;
     }
+    // Season 4's second lobby row: its PlaylistOverrides have no row, so the mode screen puts a playlist in the
+    // limited-time row by the playlist's own bLimitedTimeMode. lobby-rows-4.5.txt in the ProjectTilted folder (the
+    // backend writes it from the launcher's lobby layout, syndicateLegacy111Lobby.js) has "Playlist_X=1" for the
+    // second row and "Playlist_X=0" for the first.
+    std::vector<std::pair<std::string, bool>> LobbyRowsFile() {
+        std::vector<std::pair<std::string, bool>> Out;
+        const double V = VersionInfo.FortniteVersion;
+        if (!(V > 4.4 && V < 4.6)) return Out;
+        auto File = DataFile(L"lobby-rows-4.5.txt"); FILE* In = nullptr;
+        if (File.empty() || _wfopen_s(&In, File.c_str(), L"r") != 0 || !In) return Out;
+        char Line[160];
+        while (fgets(Line, sizeof(Line), In)) {
+            std::string S = Line; while (!S.empty() && (S.back() == '\n' || S.back() == '\r' || S.back() == ' ')) S.pop_back();
+            const size_t Eq = S.find('='); if (Eq == std::string::npos || Eq == 0) continue;
+            Out.emplace_back(S.substr(0, Eq), S.substr(Eq + 1) == "1");
+        }
+        fclose(In);
+        return Out;
+    }
     void RemadeNamesTick() {
         const auto& Names = RemadeNames();
         if (Names.empty()) { InterlockedExchange(&RenameDue, -1); return; }
@@ -3139,6 +3161,7 @@ namespace {
         InterlockedExchange(&RenameDue, -1); // once per game, whatever happens below
         const UClass* PlaylistClass = FindClass("FortPlaylistAthena");
         if (!PlaylistClass) { Log("remade modes: no playlist class in this build; tiles keep their own names"); return; }
+        const auto Rows = LobbyRowsFile();
         std::unordered_map<std::string, UObject*> Found;
         const int N = TUObjectArray::Num();
         for (int i = 0; i < N; ++i) {
@@ -3146,6 +3169,23 @@ namespace {
             if (!Obj || (Obj->ObjectFlags & 0x10) || !StoreSafeClass(Obj) || !Obj->IsA(PlaylistClass)) continue;
             const std::string Name = Obj->Name.ToString().c_str();
             for (auto& R : Names) if (Name == R.Playlist) Found[Name] = Obj;
+            for (auto& R : Rows) if (Name == R.first) Found[Name] = Obj;
+        }
+        if (!Rows.empty()) {
+            int Set = 0, Missing = 0;
+            for (auto& R : Rows) {
+                auto It = Found.find(R.first);
+                if (It == Found.end()) { ++Missing; continue; }
+                UObject* Playlist = It->second;
+                const uint32 Off = Playlist->GetOffset("bLimitedTimeMode");
+                auto Prop = Playlist->GetProperty("bLimitedTimeMode");
+                if (Off == uint32(-1) || !Prop) continue;
+                const uint8 Mask = Prop->GetFieldMask() ? Prop->GetFieldMask() : 0xFF;
+                uint8& Byte = *((uint8*)Playlist + Off);
+                Byte = R.second ? uint8(Byte | Mask) : uint8(Byte & ~Mask);
+                ++Set;
+            }
+            char Line[160]; snprintf(Line, sizeof(Line), "lobby rows: %d Season 4 playlists placed (second row = limited time), %d not loaded", Set, Missing); Log(Line);
         }
         for (auto& R : Names) {
             auto It = Found.find(R.Playlist);
@@ -3193,7 +3233,7 @@ namespace {
         std::wstring Low = Url; for (auto& C : Low) C = wchar_t(towlower(C));
         const auto Has = [&](const wchar_t* Part) { return Low.find(Part) != std::wstring::npos; };
         if (Has(L"/syndicate/checkout")) return false;
-        return Has(L"offers=") || Has(L"offers%3d") || Has(L"app-syndicatevbucks") || Has(L"com.epicgames.launcher://store")
+        return Has(L"offers=") || Has(L"offers%3d") || Has(L"app-syndicatevbucks") || Has(L"app-syndicatebundle") || Has(L"com.epicgames.launcher://store")
             || (Has(L"purchase") && (Has(L"epicgames.com") || Has(L"unrealengine.com")));
     }
     std::wstring CheckoutUrlFor(const std::wstring& Original) {

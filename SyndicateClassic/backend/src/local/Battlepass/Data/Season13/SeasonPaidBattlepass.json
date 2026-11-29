@@ -1,0 +1,833 @@
+[
+ {
+  "Rewards": [],
+  "Level": 0
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaCharacter:cid_771_athena_commando_f_oceanrider",
+    "connectedTemplate": ""
+   },
+   {
+    "templateId": "AthenaCharacter:cid_777_athena_commando_m_racerzero",
+    "connectedTemplate": ""
+   },
+   {
+    "templateId": "ChallengeBundleSchedule:season13_buildabrella_schedule",
+    "connectedTemplate": ""
+   },
+   {
+    "templateId": "ChallengeBundleSchedule:season13_styles_schedule",
+    "connectedTemplate": ""
+   },
+   {
+    "templateId": "ChallengeBundleSchedule:season13_sandcastle_schedule",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 1
+ },
+ {
+  "Rewards": [],
+  "Level": 2
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaSkyDiveContrail:trails_id_092_schooloffish",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 3
+ },
+ {
+  "Rewards": [],
+  "Level": 4
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:umbrella_buildabrella",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 5
+ },
+ {
+  "Rewards": [],
+  "Level": 6
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaItemWrap:wrap_245_oceanrider",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 7
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaMusicPack:musicpack_052_s13cine",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 8
+ },
+ {
+  "Rewards": [],
+  "Level": 9
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaPickaxe:pickaxe_id_410_oceanriderfemale1h",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 10
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "HomebaseBannerIcon:brs13_oceanrider",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 11
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 12
+ },
+ {
+  "Rewards": [],
+  "Level": 13
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:glider_id_219_oceanriderfemale",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 14
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Token:athenatoken_brs13_umbrellaselection_01_token",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 15
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_241_tacticalscuba",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 16
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:spid_209_oceanrider",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 17
+ },
+ {
+  "Rewards": [],
+  "Level": 18
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 19
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaCharacter:cid_774_athena_commando_m_tacticalscuba",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 20
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:eid_airguitar",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 21
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:emoji_s13_tacticalscuba",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 22
+ },
+ {
+  "Rewards": [],
+  "Level": 23
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaSkyDiveContrail:trails_id_094_waterspray",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 24
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "HomebaseBannerIcon:brs13_racerzero",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 25
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 26
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:glider_id_225_tacticalscubamale",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 27
+ },
+ {
+  "Rewards": [],
+  "Level": 28
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_242_valet",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 29
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaPickaxe:pickaxe_id_414_racerzero",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 30
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "HomebaseBannerIcon:brs13_tacticalscuba",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 31
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 32
+ },
+ {
+  "Rewards": [],
+  "Level": 33
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:spid_214_seasonspray2",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 34
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Token:athenatoken_brs13_umbrellaselection_02_token",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 35
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:glider_id_222_racerzeromale",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 36
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:emoji_s13_racerzero",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 37
+ },
+ {
+  "Rewards": [],
+  "Level": 38
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 39
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaCharacter:cid_770_athena_commando_f_mechanicalengineer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 40
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:spid_208_mechanicalengineer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 41
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaBackpack:bid_533_mechanicalengineer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 42
+ },
+ {
+  "Rewards": [],
+  "Level": 43
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_235_mechanicalengineer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 44
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaItemWrap:wrap_244_mechanicalengineer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 45
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaPickaxe:pickaxe_id_409_mechanicalengineer1h",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 46
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 47
+ },
+ {
+  "Rewards": [],
+  "Level": 48
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:glider_id_218_mechanicalengineerfemale",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 49
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "CosmeticVariantToken:vtid_655_razerzero_styleb",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 50
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_237_professorpup",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 51
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:emoji_s13_mechanicalengineer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 52
+ },
+ {
+  "Rewards": [],
+  "Level": 53
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:eid_partyjazztwinkletoes",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 54
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Token:athenatoken_brs13_umbrellaselection_03_token",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 55
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "HomebaseBannerIcon:brs13_mechanicalengineer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 56
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:spid_210_professorpup",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 57
+ },
+ {
+  "Rewards": [],
+  "Level": 58
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 59
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaCharacter:cid_776_athena_commando_m_professorpup",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 60
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:glider_id_220_professorpup",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 61
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:emoji_s13_professorpup",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 62
+ },
+ {
+  "Rewards": [],
+  "Level": 63
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaItemWrap:wrap_246_professorpup",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 64
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 65
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaSkyDiveContrail:trails_id_093_spacewanderer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 66
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:eid_montekeyboard",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 67
+ },
+ {
+  "Rewards": [],
+  "Level": 68
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_244_rollerderby",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 69
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaPickaxe:pickaxe_id_412_professorpupmale1h",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 70
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaItemWrap:wrap_249_spacewanderer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 71
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 72
+ },
+ {
+  "Rewards": [],
+  "Level": 73
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_238_racerzero",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 74
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Token:athenatoken_brs13_umbrellaselection_04_token",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 75
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:spid_211_racerzero",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 76
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaBackpack:bid_528_spacewanderer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 77
+ },
+ {
+  "Rewards": [],
+  "Level": 78
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 79
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaCharacter:cid_765_athena_commando_f_spacewanderer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 80
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_240_spacewanderer",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 81
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaPickaxe:pickaxe_id_416_spacewandererfemale1h",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 82
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:emoji_s13_blackknight",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 83
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:eid_handsup",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 84
+ },
+ {
+  "Rewards": [],
+  "Level": 85
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 86
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaSkyDiveContrail:trails_id_089_blackknight",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 87
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaLoadingScreen:lsid_234_blackknight",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 88
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaMusicPack:musicpack_050_billybounce",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 89
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:glider_id_224_spacewandererfemale",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 90
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaPickaxe:pickaxe_id_402_blackknightfemale1h",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 91
+ },
+ {
+  "Rewards": [],
+  "Level": 92
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Currency:mtxgiveaway",
+    "connectedTemplate": "",
+    "quantity": 100
+   }
+  ],
+  "Level": 93
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaDance:eid_badmood",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 94
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "Token:athenatoken_brs13_umbrellaselection_05_token",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 95
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaGlider:glider_id_213_blackknightfemale",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 96
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "HomebaseBannerIcon:brs13_blackknight",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 97
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaBackpack:bid_530_blackknightfemale",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 98
+ },
+ {
+  "Rewards": [],
+  "Level": 99
+ },
+ {
+  "Rewards": [
+   {
+    "templateId": "AthenaCharacter:cid_767_athena_commando_f_blackknight",
+    "connectedTemplate": ""
+   },
+   {
+    "templateId": "CosmeticVariantToken:vtid_656_razerzero_stylec",
+    "connectedTemplate": ""
+   }
+  ],
+  "Level": 100
+ }
+]

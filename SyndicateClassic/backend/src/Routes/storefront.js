@@ -9,6 +9,7 @@ import Utils from "../Utils/Utils.js";
 import { verifyToken } from "../User/tokenManager/tokenVerify.js";
 import fs from "fs";
 import { vbucksBulkOffers, vbucksPrices, noteCheckoutAccount } from "../Utils/syndicateVbucksStore.js";
+import { bundleBulkOffers, bundlePriceFor } from "../Utils/syndicateStoreBundles.js";
 
 const keychain = JSON.parse(
   fs.readFileSync("./src/local/KeyChain/keychain.json", "utf8")
@@ -120,7 +121,8 @@ app.get("/fortnite/api/storefront/v2/keychain", (req, res) => {
 });
 app.get("/catalog/api/shared/bulk/offers", (req, res) => {
   // The STORE tab's V-Bucks packs (syndicateVbucksStore.js): the store entry of each pack the game asks for.
-  const packs = vbucksBulkOffers(req.query.id);
+  // The STORE tab's bundles (syndicateStoreBundles.js) are looked up the same way.
+  const packs = { ...bundleBulkOffers(req.query.id), ...vbucksBulkOffers(req.query.id) };
   // EXPERIMENT (dev builds only): answer the commerce lookup for the placeholder Rogue Agent Starter Pack,
   // so the STORE tab has something to render. Logs the request so we can see what the client actually asks for.
   if (process.env.TILTED_DEVKIT === "1") {
@@ -141,7 +143,7 @@ function devPriceEngine(req, res) {
   // STORE tab drops an offer ("No Offers Available"). Logs the body so we can match the real client's exact shape.
   const dev = process.env.TILTED_DEVKIT === "1";
   if (dev) console.log("[Syndicate] priceengine body:", JSON.stringify(req.body));
-  res.json(vbucksPrices(req.body, dev ? 499 : 0) || {});
+  res.json(vbucksPrices(req.body, (id) => bundlePriceFor(id) || (dev ? 499 : 0)) || {});
 }
 app.post("/priceengine/api/shared/offers/price", devPriceEngine);
 app.post("/priceengine/api/shared/offer/price", devPriceEngine);

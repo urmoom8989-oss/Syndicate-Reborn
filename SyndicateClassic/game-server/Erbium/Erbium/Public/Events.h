@@ -223,4 +223,7 @@ public:
 	{};
 #endif
     static void StartEvent();
+    // The event for this build: the one made for it, or else the nearest event of the same season within a small
+    // patch (6.20 plays 6.21's, 8.50 plays 8.51's, 12.50 plays 12.41's) when its blueprints are in the files. Null: none.
+    static const FEvent* Current();
 };

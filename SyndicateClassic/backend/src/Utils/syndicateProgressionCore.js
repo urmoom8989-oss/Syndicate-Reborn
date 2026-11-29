@@ -6,10 +6,10 @@ import {seasonMaxed} from './syndicateMaxProgress.js';
 import {removedPassItems} from './syndicateSeasonReset.js';
 import fs from 'node:fs';
 const read = (season,name) => JSON.parse(fs.readFileSync(new URL(`../local/Battlepass/Data/Season${season}/${name}.json`, import.meta.url)));
-const tables=Object.fromEntries([2,3,4,5,6,7,8,9,10,11,12].map(s=>[s,Object.fromEntries(['SeasonXP','SeasonBP','SeasonFreeBattlepass','SeasonPaidBattlepass'].map(n=>[n,
- // Chapter 2 has no Battle Stars: each level is one tier (10 stars per level here). Season 12 ships no
- // SeasonBP.json either, so it uses the same synthesis as Season 11.
- (s===11||s===12)&&n==='SeasonBP'?Array.from({length:101},(_,Level)=>({Level,BattleStars:Level>=2?10:0})):read(s,n)]))]));
+const tables=Object.fromEntries([2,3,4,5,6,7,8,9,10,11,12,13].map(s=>[s,Object.fromEntries(['SeasonXP','SeasonBP','SeasonFreeBattlepass','SeasonPaidBattlepass'].map(n=>[n,
+ // Chapter 2 has no Battle Stars: each level is one tier (10 stars per level here). Seasons 12 and 13 ship no
+ // SeasonBP.json either, so they use the same synthesis as Season 11.
+ s>=11&&n==='SeasonBP'?Array.from({length:101},(_,Level)=>({Level,BattleStars:Level>=2?10:0})):read(s,n)]))]));
 
 export const awards = Object.freeze({kill:100, survival:50, win:500,match:0,quest:0,quest_delta:0,stats:0,xp:0});
 // Chapter 2 profiles: the tier is exactly the season level (an older build could leave it ahead). True when changed.

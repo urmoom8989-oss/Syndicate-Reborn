@@ -136,6 +136,38 @@ public sealed class AppSettings
     public List<NewsPost> News { get; set; } = new();
     /// <summary>Settings &gt; News &amp; tournaments: tournaments for the Compete tab (8.50 to 12.50) and the News tab.</summary>
     public List<CustomTournament> Tournaments { get; set; } = new();
+    /// <summary>Settings &gt; Match &amp; bots &gt; Challenge weeks (Services/ChallengeWeeks.cs): the weekly challenge weeks
+    /// that are locked, keyed by the backend's season number ("9", "11" for Chapter 2 Season 1). Not listed: unlocked.</summary>
+    public Dictionary<string, List<int>> LockedChallengeWeeks { get; set; } = new();
+    /// <summary>Settings &gt; Item shop &gt; STORE tab (Services/StoreSettings.cs): the V-Bucks packs and bundles the game's
+    /// STORE tab sells.</summary>
+    public StoreChoice Store { get; set; } = new();
+    /// <summary>Settings &gt; Match &amp; bots &gt; Live event (Services/LiveEvent.cs).</summary>
+    public LiveEventSettings LiveEvent { get; set; } = new();
+    /// <summary>Settings &gt; Match &amp; bots &gt; Chapter 2 Season 3 water: 0 is the flood at its highest (the season's
+    /// start), 4 the lowest (the water has gone down); -1 leaves the game's own level.</summary>
+    public int FloodLevel { get; set; } = -1;
+}
+
+/// <summary>What the game's STORE tab sells (backend Utils/syndicateStoreSettings.js).</summary>
+public sealed class StoreChoice
+{
+    /// <summary>V-Bucks packs taken out of the STORE tab, by pack id ("1000", "2800", ...).</summary>
+    public List<string> HiddenPacks { get; set; } = new();
+    /// <summary>Bundles the STORE tab sells, by bundle id (backend syndicatePassShop.js packs).</summary>
+    public List<string> Bundles { get; set; } = new();
+}
+
+/// <summary>Live event mode: one season's live event at a set time (backend Utils/syndicateLiveEvent.js, Erbium).</summary>
+public sealed class LiveEventSettings
+{
+    public bool Enabled { get; set; }
+    /// <summary>The build whose event plays ("4.5", "9.40", "10.40").</summary>
+    public string Build { get; set; } = "10.40";
+    /// <summary>Local time the event starts, "yyyy-MM-dd HH:mm".</summary>
+    public string At { get; set; } = "";
+    /// <summary>The one mode the lobby offers from 30 minutes before the event.</summary>
+    public string Mode { get; set; } = "solo";
 }
 
 /// <summary>
