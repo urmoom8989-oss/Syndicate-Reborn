@@ -1117,7 +1117,7 @@ namespace {
     }
 
     // ---- The lobby's game mode screen, as this season builds it (Ctrl+Shift+F7, read-only) --------------------------
-    // Writes %LOCALAPPDATA%\ProjectTilted\lobby-modes.txt next to widgets.log, for finding why the launcher's tile rows
+    // Writes %LOCALAPPDATA%\ProjectTilted\lobby-modes-<season>.txt (lobby-modes-5.10.txt, ...) next to widgets.log, for finding why the launcher's tile rows
     // and pictures do not show on Seasons 4 and 5, whose mode screens are older than Season X's:
     //   A. the game instance's playlist lists as the game holds them after the backend's DefaultGame.ini
     //      (FrontEndPlaylistData / PlaylistOverrides), every field with its value;
@@ -1218,7 +1218,8 @@ namespace {
         }
     }
     void LobbyModesWrite() {
-        const auto File = DataFile(L"lobby-modes.txt");
+        wchar_t FileName[64]; swprintf_s(FileName, L"lobby-modes-%.2f.txt", double(VersionInfo.FortniteVersion));
+        const auto File = DataFile(FileName);
         if (File.empty() || _wfopen_s(&LmOut, File.c_str(), L"w") != 0 || !LmOut) { LmOut = nullptr; return; }
         LmLines = 0;
         auto Engine = UEngine::GetEngine();
@@ -1305,7 +1306,8 @@ namespace {
         LmLine("");
         LmLine("=== end: %d types, %d widgets, %d content objects, %d playlists ===", Types, Widgets, Infos, Lists);
         fclose(LmOut); LmOut = nullptr;
-        Log(("lobby modes: written to lobby-modes.txt (" + std::to_string(Widgets) + " mode screen widgets)").c_str());
+        char Done[128]; snprintf(Done, sizeof(Done), "lobby modes: written to lobby-modes-%.2f.txt (%d mode screen widgets)", double(VersionInfo.FortniteVersion), Widgets);
+        Log(Done);
     }
     void WidgetKeyTick() {
         static bool Was = false;
@@ -3135,7 +3137,7 @@ namespace {
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == WidgetMessage)
             { static bool Failed = false; if (!Failed) { __try { WidgetListWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("widgets: stopped after an error"); } }
               static bool ModesFailed = false;
-              if (!ModesFailed) { __try { LobbyModesWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { ModesFailed = true; if (LmOut) { fclose(LmOut); LmOut = nullptr; } Log("lobby modes: stopped after an error (lobby-modes.txt has what was read before it)"); } } }
+              if (!ModesFailed) { __try { LobbyModesWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { ModesFailed = true; if (LmOut) { fclose(LmOut); LmOut = nullptr; } Log("lobby modes: stopped after an error (lobby-modes-<season>.txt has what was read before it)"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == StwLobbyMessage)
             { static bool Failed = false; if (!Failed) { __try { StwLobbyTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("stw lobby: stopped after an error"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == ApplyMessage) {
