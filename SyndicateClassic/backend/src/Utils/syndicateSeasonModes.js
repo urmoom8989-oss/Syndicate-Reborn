@@ -135,9 +135,11 @@ export function stwEnabledFor(userAgent,options={}){
 }
 // Rows in Fortnite's mode selector (FrontEndPlaylistData CategoryIndex). Season X's screen
 // (AthenaMatchmakingOptionsDisplay_v2) has three: StandardGameModeBox (0), LTMGameModeBox (1) and LTMGameModeBox2 (2).
-// Seasons 5 to X get three rows, other seasons the first two; Season 4 lists PlaylistOverrides, which have no rows. Keep this in step with the
-// launcher (Services/SeasonModes.cs RowCount).
-const THREE_ROWS = new Set(['5.10','6.20','7.40','8.50','9.40','10.31','10.40']);
+// Seasons 6 to X get three rows, other seasons the first two; Season 4 lists PlaylistOverrides, which have no rows.
+// Season 5's screen (FortAthenaMatchmakingOptions) has two, StandardGameModeBox and LTMGameModeBox, and its
+// PlaylistAccess has no CategoryIndex: the second row is bDisplayAsLimitedTime (syndicateLegacy111Lobby.js). Seen in
+// the game itself (SyndicateClient's lobby-modes-5.10 dump). Keep this in step with the launcher (Services/SeasonModes.cs RowCount).
+const THREE_ROWS = new Set(['6.20','7.40','8.50','9.40','10.31','10.40']);
 export function lobbyRowCount(build){
  if(!KNOWN.has(build))return 0;
  if(build==='4.5')return 1;

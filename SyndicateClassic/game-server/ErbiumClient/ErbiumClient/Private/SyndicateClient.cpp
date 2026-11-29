@@ -1117,7 +1117,7 @@ namespace {
     }
 
     // ---- The lobby's game mode screen, as this season builds it (Ctrl+Shift+F7, read-only) --------------------------
-    // Writes %LOCALAPPDATA%\ProjectTilted\lobby-modes-<season>.txt (lobby-modes-5.10.txt, ...) next to widgets.log, for finding why the launcher's tile rows
+    // Writes %LOCALAPPDATA%\ProjectTilted\lobby-modes-<season>-<lobby|match>.txt (lobby-modes-5.10-lobby.txt, ...) next to widgets.log, for finding why the launcher's tile rows
     // and pictures do not show on Seasons 4 and 5, whose mode screens are older than Season X's:
     //   A. the game instance's playlist lists as the game holds them after the backend's DefaultGame.ini
     //      (FrontEndPlaylistData / PlaylistOverrides), every field with its value;
@@ -1139,13 +1139,25 @@ namespace {
         if (!LmOut || ++LmLines > 60000) return;
         va_list A; va_start(A, Fmt); vfprintf(LmOut, Fmt, A); va_end(A); fputc('\n', LmOut);
     }
-    std::string LmName(const UObject* O) { return O ? std::string(O->Name.ToString().c_str()) : std::string("none"); }
+    // A pointer read from game memory names a live object only if the object table has it at its own index. Anything
+    // else (a list of numbers read as pointers, a freed object) is never followed: reading its name faulted Season 5.
+    bool LmIsObject(const UObject* O) {
+        if (!O || (uintptr_t(O) & 7)) return false;
+        int32 Index = -1; if (!LmRead(&O->Index, &Index, 4)) return false;
+        return Index >= 0 && Index < TUObjectArray::Num() && TUObjectArray::GetObjectByIndex(Index) == O;
+    }
+    std::string LmName(const UObject* O) { return LmIsObject(O) ? std::string(O->Name.ToString().c_str()) : std::string(O ? "?" : "none"); }
     bool LmHas(const std::string& S, const char* const* Keys) {
         std::string L = S; for (auto& C : L) C = char(tolower((unsigned char)C));
         for (; *Keys; ++Keys) { std::string K = *Keys; for (auto& C : K) C = char(tolower((unsigned char)C)); if (L.find(K) != std::string::npos) return true; }
         return false;
     }
-    bool LmIsProperty(const UObject* F) { const std::string T = UiClassName(F); return T.size() > 8 && T.compare(T.size() - 8, 8, "Property") == 0; }
+    bool LmIsProperty(const UObject* F) { if (!LmIsObject(F)) return false; const std::string T = UiClassName(F); return T.size() > 8 && T.compare(T.size() - 8, 8, "Property") == 0; }
+    // Property types whose own data starts with a pointer to a type (struct, class, enum, inner property).
+    bool LmTailIsPointer(const std::string& T) {
+        return T == "StructProperty" || T == "ObjectProperty" || T == "ClassProperty" || T == "SoftObjectProperty" || T == "SoftClassProperty"
+            || T == "WeakObjectProperty" || T == "LazyObjectProperty" || T == "InterfaceProperty" || T == "ByteProperty" || T == "ArrayProperty" || T == "SetProperty";
+    }
     std::string LmFString(const uint8* At) {
         const wchar_t* Data = nullptr; int32 Num = 0;
         if (!LmRead(At, &Data, 8) || !LmRead(At + 8, &Num, 4) || !Data || Num <= 0) return "\"\"";
@@ -1155,22 +1167,23 @@ namespace {
         std::string S = "\""; for (wchar_t C : W) { if (!C) break; S += (C < 128 ? char(C) : '?'); } return S + "\"";
     }
     std::string LmFName(const uint8* At) { alignas(8) uint8 Raw[8]{}; if (!LmRead(At, Raw, 8)) return "?"; return ((const FName*)Raw)->ToString().c_str(); }
-    std::string LmObjectText(const UObject* O) { return O ? UiClassName(O) + " " + UiPath(O) : std::string("null"); }
+    std::string LmObjectText(const UObject* O) { return !O ? std::string("null") : LmIsObject(O) ? UiClassName(O) + " " + UiPath(O) : std::string("(not an object)"); }
     void LmFields(const UStruct* S, const uint8* Base, int Depth, const std::string& Indent, const char* const* Only, bool Supers);
     // One field: its name, type, offset and (with Base) its value. Structs and arrays of structs open up to Depth.
     void LmField(const UField* F, const uint8* Base, int Depth, const std::string& Indent) {
         const std::string Name = LmName((const UObject*)F), Type = UiClassName((const UObject*)F);
         const uint32 Off = LmU32((const uint8*)F + Offsets::Offset_Internal);
         const uint32 Size = LmU32((const uint8*)F + Offsets::ElementSize);
-        const UObject* Extra = LmPtr((const uint8*)F + LmTail());
+        const UObject* Extra = LmTailIsPointer(Type) ? LmPtr((const uint8*)F + LmTail()) : nullptr;
+        if (!LmIsObject(Extra)) Extra = nullptr;
         std::string Note;
         if (Type == "StructProperty" || Type == "ByteProperty" || Type == "ObjectProperty" || Type == "SoftObjectProperty" || Type == "ClassProperty" || Type == "WeakObjectProperty")
             Note = Extra ? " <" + LmName(Extra) + ">" : "";
         if (Type == "ArrayProperty" && Extra && LmIsProperty(Extra)) {
-            const UObject* In = LmPtr((const uint8*)Extra + LmTail());
-            Note = " <" + UiClassName(Extra) + (In ? " " + LmName(In) : std::string()) + ">";
+            const UObject* In = LmTailIsPointer(UiClassName(Extra)) ? LmPtr((const uint8*)Extra + LmTail()) : nullptr;
+            Note = " <" + UiClassName(Extra) + (LmIsObject(In) ? " " + LmName(In) : std::string()) + ">";
         }
-        if (Type == "EnumProperty") { const UObject* E = LmPtr((const uint8*)F + LmTail() + 8); Note = E ? " <" + LmName(E) + ">" : ""; }
+        if (Type == "EnumProperty") { const UObject* E = LmPtr((const uint8*)F + LmTail() + 8); Note = LmIsObject(E) ? " <" + LmName(E) + ">" : ""; }
         if (Type == "Function") return;
         if (!Base) { LmLine("%s%s %s%s off=0x%X size=0x%X", Indent.c_str(), Name.c_str(), Type.c_str(), Note.c_str(), Off, Size); return; }
         const uint8* At = Base + Off;
@@ -1179,7 +1192,7 @@ namespace {
         else if (Type == "IntProperty" || Type == "UInt32Property") { int32 V = 0; LmRead(At, &V, 4); Value = std::to_string(V); }
         else if (Type == "FloatProperty") { float V = 0; LmRead(At, &V, 4); char B[48]; snprintf(B, sizeof(B), "%g", double(V)); Value = B; }
         else if (Type == "ByteProperty") { uint8 V = 0; LmRead(At, &V, 1); Value = std::to_string(V) + (Extra ? " " + StoreEnumName((const UEnum*)Extra, V) : std::string()); }
-        else if (Type == "EnumProperty") { uint8 V = 0; LmRead(At, &V, 1); const UObject* E = LmPtr((const uint8*)F + LmTail() + 8); Value = std::to_string(V) + (E ? " " + StoreEnumName((const UEnum*)E, V) : std::string()); }
+        else if (Type == "EnumProperty") { uint8 V = 0; LmRead(At, &V, 1); const UObject* E = LmPtr((const uint8*)F + LmTail() + 8); Value = std::to_string(V) + (LmIsObject(E) ? " " + StoreEnumName((const UEnum*)E, V) : std::string()); }
         else if (Type == "NameProperty") Value = LmFName(At);
         else if (Type == "StrProperty") Value = LmFString(At);
         else if (Type == "ObjectProperty" || Type == "ClassProperty") Value = LmObjectText(LmPtr(At));
@@ -1196,7 +1209,7 @@ namespace {
                 const uint8* Elem = Data + size_t(i) * Stride;
                 if (InType == "StructProperty") {
                     LmLine("%s  [%d]", Indent.c_str(), i);
-                    if (const UObject* St = LmPtr((const uint8*)Extra + LmTail())) LmFields((const UStruct*)St, Elem, Depth - 1, Indent + "    ", nullptr, true);
+                    if (const UObject* St = LmPtr((const uint8*)Extra + LmTail()); LmIsObject(St)) LmFields((const UStruct*)St, Elem, Depth - 1, Indent + "    ", nullptr, true);
                 } else if (InType == "ObjectProperty" || InType == "ClassProperty") LmLine("%s  [%d] %s", Indent.c_str(), i, LmObjectText(LmPtr(Elem)).c_str());
                 else if (InType == "NameProperty") LmLine("%s  [%d] %s", Indent.c_str(), i, LmFName(Elem).c_str());
                 else if (InType == "StrProperty") LmLine("%s  [%d] %s", Indent.c_str(), i, LmFString(Elem).c_str());
@@ -1218,14 +1231,48 @@ namespace {
             }
         }
     }
+    // A field of an object's class (or its bases) by name, or null.
+    const UField* LmFindField(const UObject* Obj, const char* Name) {
+        int Levels = 0;
+        for (const UStruct* S = (const UStruct*)StoreSafeClass(Obj); S && Levels < 24; S = StoreSafeSuper(S), ++Levels)
+            for (const UField* F = StoreSafeChildren(S); F; F = StoreSafeNext(F))
+                if (LmName((const UObject*)F) == Name) return F;
+        return nullptr;
+    }
+    // A panel (row) the mode screen fills: each child in order, and the playlist a tile shows.
+    void LmPanel(const std::string& Field, const UObject* Panel) {
+        const uint32 SlotsOff = Panel->GetOffset("Slots");
+        if (SlotsOff == uint32(-1)) return;
+        const uint8* Data = (const uint8*)LmPtr((const uint8*)Panel + SlotsOff); int32 Num = 0; LmRead((const uint8*)Panel + SlotsOff + 8, &Num, 4);
+        LmLine("      %s holds %d:", Field.c_str(), Num);
+        for (int32 i = 0; Data && i < Num && i < 40; ++i) {
+            const UObject* Slot = LmPtr(Data + size_t(i) * 8);
+            if (!LmIsObject(Slot)) continue;
+            const uint32 ContentOff = Slot->GetOffset("Content");
+            const UObject* Content = ContentOff == uint32(-1) ? nullptr : LmPtr((const uint8*)Slot + ContentOff);
+            if (!LmIsObject(Content)) { LmLine("        [%d] (empty)", i); continue; }
+            LmLine("        [%d] %s %s", i, UiClassName(Content).c_str(), LmName(Content).c_str());
+            if (const UField* Data = LmFindField(Content, "TilePlaylistData")) LmField(Data, (const uint8*)Content, 1, "            ");
+        }
+    }
+    // A picture widget: what its brush draws now, and whether it is still downloading.
+    void LmPicture(const std::string& Field, const UObject* Image) {
+        const uint32 BrushOff = Image->GetOffset("Brush");
+        if (BrushOff == uint32(-1)) return;
+        const UObject* Res = LmPtr((const uint8*)Image + BrushOff + 0x48); // FSlateBrush::ResourceObject
+        const uint32 DlOff = Image->GetOffset("bDownloadingExternalMedia");
+        uint8 Dl = 0; if (DlOff != uint32(-1)) LmRead((const uint8*)Image + DlOff, &Dl, 1);
+        LmLine("      %s picture: %s%s", Field.c_str(), LmObjectText(Res).c_str(), DlOff == uint32(-1) ? "" : (Dl & 1) ? " (downloading)" : " (not downloading)");
+    }
     void LobbyModesWrite() {
-        wchar_t FileName[64]; swprintf_s(FileName, L"lobby-modes-%.2f.txt", double(VersionInfo.FortniteVersion));
-        const auto File = DataFile(FileName);
-        if (File.empty() || _wfopen_s(&LmOut, File.c_str(), L"w") != 0 || !LmOut) { LmOut = nullptr; return; }
-        LmLines = 0;
         auto Engine = UEngine::GetEngine();
         auto Viewport = Engine ? Engine->GameViewport : nullptr;
         const UObject* World = Viewport ? (const UObject*)Viewport->World : nullptr;
+        const bool InLobby = StoreObjectName(World).find("Frontend") != std::string::npos;
+        wchar_t FileName[64]; swprintf_s(FileName, L"lobby-modes-%.2f-%s.txt", double(VersionInfo.FortniteVersion), InLobby ? L"lobby" : L"match");
+        const auto File = DataFile(FileName);
+        if (File.empty() || _wfopen_s(&LmOut, File.c_str(), L"w") != 0 || !LmOut) { LmOut = nullptr; return; }
+        LmLines = 0;
         SYSTEMTIME T; GetLocalTime(&T);
         LmLine("=== %02d:%02d:%02d pid=%lu Fortnite %.2f, world %s: the game mode screen (Ctrl+Shift+F7) ===", T.wHour, T.wMinute, T.wSecond,
             GetCurrentProcessId(), double(VersionInfo.FortniteVersion), StoreObjectName(World).c_str());
@@ -1271,13 +1318,20 @@ namespace {
             if (!LmHas(Cls, WidgetWords)) continue;
             ++Widgets;
             LmLine("%s  %s", Cls.c_str(), UiPath(Obj).c_str());
-            // The widget's own fields down to UserWidget: its child widgets, playlist data and pictures.
+            // The widget's own fields down to its common base: its child widgets, playlist data and pictures.
             int Levels = 0;
             for (const UStruct* S = (const UStruct*)StoreSafeClass(Obj); S && Levels < 8; S = StoreSafeSuper(S), ++Levels) {
                 const std::string Sn = LmName((const UObject*)S);
-                if (Sn == "UserWidget" || Sn == "Widget" || Sn == "Object") break;
+                if (Sn == "UserWidget" || Sn == "Widget" || Sn == "Object" || Sn == "CommonButton" || Sn == "CommonUserWidget" || Sn == "CommonActivatablePanel" || Sn == "FortActivatablePanel") break;
                 LmLine("    [%s]", Sn.c_str());
                 LmFields(S, (const uint8*)Obj, 1, "      ", nullptr, false);
+                for (const UField* F = StoreSafeChildren(S); F; F = StoreSafeNext(F)) {
+                    if (UiClassName((const UObject*)F) != "ObjectProperty") continue;
+                    const UObject* Child = LmPtr((const uint8*)Obj + LmU32((const uint8*)F + Offsets::Offset_Internal));
+                    if (!LmIsObject(Child) || !StoreLive(Child)) continue;
+                    LmPanel(LmName((const UObject*)F), Child);
+                    LmPicture(LmName((const UObject*)F), Child);
+                }
             }
         }
         LmLine("");
@@ -1333,7 +1387,7 @@ namespace {
         LmLine("");
         LmLine("=== end: %d types, %d widgets, %d content objects, %d playlists, %d sound mixes, %d sound classes ===", Types, Widgets, Infos, Lists, Mixes, Classes);
         fclose(LmOut); LmOut = nullptr;
-        char Done[128]; snprintf(Done, sizeof(Done), "lobby modes: written to lobby-modes-%.2f.txt (%d mode screen widgets)", double(VersionInfo.FortniteVersion), Widgets);
+        char Done[160]; snprintf(Done, sizeof(Done), "lobby modes: written to lobby-modes-%.2f-%s.txt (%d mode screen widgets)", double(VersionInfo.FortniteVersion), InLobby ? "lobby" : "match", Widgets);
         Log(Done);
     }
     void WidgetKeyTick() {

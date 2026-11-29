@@ -103,6 +103,7 @@ test('lobby rows: tiles sit in the mode selector rows, top row first', () => {
   assert.equal(lobbyRowCount('10.40'), 3);
   assert.equal(lobbyRowCount('7.40'), 3);
   assert.equal(lobbyRowCount('3.5.1'), 2);
+  assert.equal(lobbyRowCount('5.10'), 2); // Season 5: standard and limited-time rows
   assert.equal(lobbyRowCount('4.5'), 1);
   assert.equal(lobbyRowCount('99.99'), 0);
   // No rows saved: every tile in the top row, as before.
@@ -116,4 +117,13 @@ test('lobby rows: tiles sit in the mode selector rows, top row first', () => {
     [['solo', 0, true], ['creative', 1, false], ['duo', 1, false], ['arenasolo', 2, false]]);
   // A season with two rows puts a third-row tile in its last row.
   assert.deepEqual(lobbyTiles('3.5.1', { builds, layouts, env }).map(t => [t.mode, t.row]), [['solo', 0], ['squad', 1], ['duo', 1]]);
+});
+
+test('Season 5: the second row is sent as limited-time (its PlaylistAccess has no CategoryIndex)', async () => {
+  const { cloudTextForClient } = await import('../syndicateLegacy111Lobby.js');
+  const ua = 'Fortnite/++Fortnite+Release-5.10-CL-4240749 Windows/10';
+  const g = cloudTextForClient('DefaultGame.ini', ua, { defaultgame: '[/Script/FortniteGame.FortGameInstance]\n' });
+  const line = name => g.split('\n').find(l => l.includes('PlaylistName=' + name + ','));
+  assert.ok(line('Playlist_DefaultSolo'));
+  assert.ok(!line('Playlist_DefaultSolo').includes('bDisplayAsLimitedTime=true'));
 });

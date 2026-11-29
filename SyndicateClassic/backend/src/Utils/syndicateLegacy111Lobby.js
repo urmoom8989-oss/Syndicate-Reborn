@@ -26,8 +26,13 @@ function openButtons(text,modes){
 // One FrontEndPlaylistData line per lobby tile (row, order, default, locked, badges: syndicateSeasonModes.js lobbyTiles).
 // CategoryIndex is the row of the mode selector the tile sits in.
 // Season X has no bDisplayAsNew: its NEW badge is AdvertiseType=New. Each game skips the field it does not have.
-const badgeFields=t=>(t.badge==='new'?'bDisplayAsNew=true,AdvertiseType=New,':'')+(t.badge==='limited'?'bDisplayAsLimitedTime=true,':'');
-const tileLine=(t,i,build)=>`+FrontEndPlaylistData=(PlaylistName=${t.playlist},PlaylistAccess=(bEnabled=${t.enabled},bIsDefaultPlaylist=${t.isDefault},bVisibleWhenDisabled=true,${badgeFields(t)}${t.mode==='creative'?'bIsTournament=false,':isArena(t)&&ARENA_EVENT_TILE.has(build)?'bIsTournament=true,':''}CategoryIndex=${t.row||0},DisplayPriority=${i}))`;
+// Season 5's PlaylistAccess has no CategoryIndex (bForcePlaylistOff, bEnabled, bVisibleWhenDisabled, bIsDefaultPlaylist,
+// AdvertiseType, bDisplayAsLimitedTime, DisplayPriority) and its mode screen has two rows, standard and limited-time:
+// a tile in the second row is sent as limited-time there.
+const LIMITED_TIME_ROW=new Set(['5.10']);
+const limitedTime=(t,build)=>t.badge==='limited'||(LIMITED_TIME_ROW.has(build)&&t.row>0);
+const badgeFields=(t,build)=>(t.badge==='new'?'bDisplayAsNew=true,AdvertiseType=New,':'')+(limitedTime(t,build)?'bDisplayAsLimitedTime=true,':'');
+const tileLine=(t,i,build)=>`+FrontEndPlaylistData=(PlaylistName=${t.playlist},PlaylistAccess=(bEnabled=${t.enabled},bIsDefaultPlaylist=${t.isDefault},bVisibleWhenDisabled=true,${badgeFields(t,build)}${t.mode==='creative'?'bIsTournament=false,':isArena(t)&&ARENA_EVENT_TILE.has(build)?'bIsTournament=true,':''}CategoryIndex=${t.row||0},DisplayPriority=${i}))`;
 const legacyTileLine=(t,i)=>`+FrontEndPlaylistData=(PlaylistName=${t.playlist},PlaylistAccess=(bEnabled=${t.enabled},bIsDefaultPlaylist=${t.isDefault},bVisibleWhenDisabled=true,bDisplayAsNew=${t.badge==='new'},CategoryIndex=${t.row||0},bDisplayAsLimitedTime=${t.badge==='limited'},DisplayPriority=${i}))`;
 // Keep Cert 3807424 on its own native lobby/playlist configuration.
 export function cloudTextForClient(file,userAgent,hotfixes){
