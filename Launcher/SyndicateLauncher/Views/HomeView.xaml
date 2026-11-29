@@ -267,11 +267,11 @@
                 </Border>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                <!-- Syndicate Rewards: match money ($5 an elimination, $10 a Victory Royale) that buys V-Bucks packs in the STORE tab -->
+                <!-- Syndicate Rewards: match money ($1 an elimination, $2 a Victory Royale) that buys V-Bucks packs in the STORE tab -->
                 <Border Height="46" CornerRadius="23" Padding="7,0,20,0" Margin="0,0,10,0"
                         VerticalAlignment="Center" BorderBrush="#2EFFFFFF" BorderThickness="1"
                         Background="{DynamicResource Tint_D90A0A0A}"
-                        ToolTip="Syndicate Rewards: $5 for every elimination and $10 for every Victory Royale (not while the Syndicate menu is on). Spend them on V-Bucks packs in the game's STORE tab.">
+                        ToolTip="Syndicate Rewards: $1 for every elimination and $2 for every Victory Royale (not while the Syndicate menu is on). Spend them on V-Bucks packs in the game's STORE tab.">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Grid Width="32" Height="32">
                             <Ellipse Fill="#2E9E5B" Stroke="#7BE0A3" StrokeThickness="1.5" />

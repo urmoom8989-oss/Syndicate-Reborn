@@ -48,7 +48,7 @@ public sealed class HomeViewModel : ViewModelBase
     private string? _loadedFor;
     private bool _refreshing;
     private long? _vbucks;
-    private long? _rewardCents; // Syndicate Rewards: match money ($5 a kill, $10 a win) that buys V-Bucks packs in the STORE tab
+    private long? _rewardCents; // Syndicate Rewards: match money ($1 a kill, $2 a win) that buys V-Bucks packs in the STORE tab
     private string _totalPlaytime = "0m";
     private string _weekPlaytime = "0m";
     private int _weekGames;

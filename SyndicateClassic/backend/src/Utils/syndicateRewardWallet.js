@@ -3,7 +3,7 @@
 // are spent on the V-Bucks packs in the game's STORE tab (syndicateVbucksStore.js, Routes/syndicateCheckout.js).
 // Kept in cents, account-wide, on common_core next to the V-Bucks wallet.
 export const REWARD_KEY='syndicate_reward_cents';
-export const rewardCentsFor=Object.freeze({kill:500,win:1000});
+export const rewardCentsFor=Object.freeze({kill:100,win:200});
 export const formatDollars=cents=>'$'+(Math.max(0,Number(cents)||0)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 export function rewardBalance(core){
  const value=Number(core?.stats?.attributes?.[REWARD_KEY]);
