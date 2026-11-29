@@ -47,9 +47,9 @@
         std::vector<StwAsset> Out;
         auto Helpers = FindClass("AssetRegistryHelpers"); auto Interface = FindClass("AssetRegistry"); auto Data = FindStruct("AssetData");
         if (!Helpers || !Interface || !Data) return Out;
-        // Called through the class, not its default object (FindLibFunction): that default object may not exist yet.
-        auto Get = FindLibFunction("AssetRegistryHelpers", "GetAssetRegistry"); if (!Get) return Out;
-        uint8 Return[32]{}; Get.Call(Return); auto Registry = *(UObject**)Return; if (!Registry) return Out;
+        // Run on the library's default object, found by FindLibFunction (StwRegister waits until there is one).
+        static LibFunction Get; if (!Get) Get = FindLibFunction("AssetRegistryHelpers", "GetAssetRegistry"); if (!Get) return Out;
+        uint8 Return[32]{}; if (!Get.Call(Return)) return Out; auto Registry = *(UObject**)Return; if (!Registry) return Out;
         UFunction* Query = nullptr;
         for (auto F = Interface->GetChildren(); F; F = F->GetNext()) if (F->Name.ToString() == "GetAssetsByClass") Query = (UFunction*)F;
         if (!Query) return Out;
@@ -133,12 +133,20 @@
         L"/Game/Heroes/Outlander/ItemDefinition/HID_Outlander_ZoneHarvest_SR_T03.HID_Outlander_ZoneHarvest_SR_T03", L"/Game/Heroes/Outlander/ItemDefinition/HID_Outlander_ZoneHarvestHW_SR_T04.HID_Outlander_ZoneHarvestHW_SR_T04",
         L"/Game/Heroes/Outlander/ItemDefinition/HID_Outlander_ZonePistol_SR_T04.HID_Outlander_ZonePistol_SR_T04", L"/Game/Heroes/Outlander/ItemDefinition/HID_Outlander_ZonePistolHW_SR_T03.HID_Outlander_ZonePistolHW_SR_T03",
     };
+    // The AthenaCharacter type's "dynamic" flag while a hero is added (see StwRegister), and what it was before.
+    uint8* StwDynamicFlag = nullptr; uint8 StwDynamicWas = 0;
+    void StwDynamicFlagSet(uint8* Flag) { if (!Flag || StwDynamicFlag) return; StwDynamicFlag = Flag; StwDynamicWas = *Flag; *Flag = 1; }
+    void StwDynamicFlagRestore() { if (StwDynamicFlag) { *StwDynamicFlag = StwDynamicWas; StwDynamicFlag = nullptr; } }
     // Stage 0: make and register one outfit per hero (cheap, so the ids are known before the profile is read).
     void StwRegister() {
         if (++StwTries > 120) { StwStage = -1; Log("stw locker: the engine never became ready; heroes are not in the locker"); return; }
         auto Engine = UEngine::GetEngine(); if (!Engine) return;
         auto AmOff = Engine->GetOffset("AssetManager"); if (AmOff == uint32(-1)) { StwStage = -1; Log("stw locker: no AssetManager property on the engine"); return; }
         auto AssetManager = GetFromOffset<UObject*>(Engine, AmOff); if (!AssetManager) return; // not made yet: try again
+        // The asset registry and SpawnObject run on their libraries' default objects: wait until both are there, so the
+        // registry is really asked (it answered nothing while they were missing, and the wrong hero list was used).
+        { static LibFunction Registry; if (!Registry) Registry = FindLibFunction("AssetRegistryHelpers", "GetAssetRegistry");
+          if ((Registry && !Registry.Object()) || !LibSpawnReady()) { StwNextTry = GetTickCount64() + 1000; return; } }
         static void* AddDynamicAsset = nullptr;
         if (!AddDynamicAsset) {
             auto Ref = Memcury::Scanner::FindStringRef(L"AddDynamicAsset on %s called with conflicting path. Path %s is replacing path %s", false).Get();
@@ -279,8 +287,9 @@
                 Dump("fn", (const uint8*)AddDynamicAsset, 0x340);
             }
         }
-        const uint8 WasDynamic = TypeData ? TypeData[DynamicOff] : 0;
-        if (TypeData) TypeData[DynamicOff] = 1;
+        // The flag is set only for each AddDynamicAsset call and put back right after it; if anything fails in between,
+        // StwLockerFailed puts it back (it was left set after an error on 5.10, and the game crashed later with
+        // "Unexpected concurency while adding new object").
         int Registered = 0, Refused = 0;
         for (auto& [Look, A] : Best) {
             auto Item = LibSpawnObject(ItemClass, Package); if (!Item) continue;
@@ -291,12 +300,14 @@
             struct { FName Type; FName Name; } Id{ FName(L"AthenaCharacter"), FName(WideId.c_str()) };
             uint8 Bundle[32]{};
             bool Ok = false;
+            StwDynamicFlagSet(TypeData ? TypeData + DynamicOff : nullptr);
             if (VersionInfo.EngineVersion < 4.18) { FString Soft(Path.c_str()); Ok = ((bool(*)(UObject*, const void*, const void*, const void*))AddDynamicAsset)(AssetManager, &Id, &Soft, Bundle); }
             else { struct { FName AssetPathName; FString SubPathString; } Soft{ FName(Path.c_str()), FString() }; Ok = ((bool(*)(UObject*, const void*, const void*, const void*))AddDynamicAsset)(AssetManager, &Id, &Soft, Bundle); }
+            StwDynamicFlagRestore();
             if (!Ok) { if (++Refused == 1) { char L1[200]; snprintf(L1, sizeof(L1), "stw locker: the asset manager refused %s (AthenaCharacter type unknown?)", A.Name.c_str()); Log(L1); } continue; }
             StwItems.push_back({ A.Name, A.Path, Item, false }); ++Registered;
         }
-        if (TypeData) TypeData[DynamicOff] = WasDynamic;
+        StwDynamicFlagRestore();
         char Line[200]; snprintf(Line, sizeof(Line), "stw locker: registered %d Save the World heroes as outfits (copied from %s)", Registered, Template->Name.ToString().c_str()); Log(Line);
         StwStage = Registered ? 1 : -1;
     }
@@ -328,6 +339,7 @@
     // While filling (stage 1) the hero that failed is already marked done, so the next tick carries on with the rest.
     int StwFailures = 0;
     void StwLockerFailed() {
+        __try { StwDynamicFlagRestore(); } __except (EXCEPTION_EXECUTE_HANDLER) { StwDynamicFlag = nullptr; }
         if (++StwFailures > 20) { StwStage = -1; Log("stw locker: stopped after repeated errors"); return; }
         if (StwStage == 0 && !StwItems.empty()) StwStage = 1; // some heroes were registered before the error: keep them
         StwNextTry = GetTickCount64() + 3000;

@@ -42,7 +42,7 @@ namespace {
     constexpr UINT ConsoleMessage = WM_APP + 0x4F1; // the in-game console tick (once a second), see ConsoleTick()
     constexpr UINT StwLobbyMessage = WM_APP + 0x4F2; // the Save the World lobby check (twice a second), see StwLobbyTick()
     constexpr UINT StoreTabMessage = WM_APP + 0x4F3; // keeps the lobby's STORE tab on (every 2 seconds), see StoreTabTick()
-    constexpr UINT WidgetMessage = WM_APP + 0x4F4; // the on-screen widget list (once a second; wParam 1 = Ctrl+Shift+F7), see WidgetListTick()
+    constexpr UINT WidgetMessage = WM_APP + 0x4F4; // the shown widget list, only on Ctrl+Shift+F7, see WidgetListWrite()
     HMODULE SelfModule = nullptr;
     HWND GameWindow = nullptr;
     HHOOK MessageHook = nullptr;
@@ -83,18 +83,33 @@ namespace {
         int Num() const { return int(Items.size()); }
         AActor* operator[](int i) const { return Items[size_t(i)]; }
     };
-    // A function library's static UFUNCTION (GameplayStatics, AssetRegistryHelpers), called without the SDK's default
-    // object. This module starts while the game is still loading, before some libraries have a default object; the
-    // SDK's GetDefaultObj() is then null (and UGameplayStatics keeps that null for the whole session). That stopped the
-    // in-game console, the Save the World locker and the Save the World lobby fallback on 4.5 to 9.40: "reading 0x10"
-    // faults and "BeginDeferredActorSpawnFromClass or FinishSpawningActor not found". A static function does not use
-    // its object, so the class object runs it while there is no default object. Looked up again until the class exists.
+    // A function library's static UFUNCTION (GameplayStatics, AssetRegistryHelpers), run on the library's default
+    // object. This module starts while the game is still loading, and the SDK's cached default object
+    // (UGameplayStatics::GetDefaultObj) stays null for the whole session when it is first asked too early. That stopped
+    // the in-game console, the Save the World locker and the Save the World lobby fallback on 4.5 to 9.40 ("reading
+    // 0x10" faults). So the default object is looked up here, checked (it must be an object of that class) and, when
+    // the SDK has none, found in the object list (at most once a second). Nothing is called while there is none: Call
+    // says false and the caller tries again later. (Running the function on the class object instead made Season 5's
+    // registry and SpawnObject answer nothing, and Season 5 crashed after it.)
+    const UObject* LibDefaultRead(const UClass* Class) {
+        __try { const UObject* Cdo = Class->GetDefaultObj(); return Cdo && Cdo->Class == Class ? Cdo : nullptr; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return nullptr; }
+    }
     struct LibFunction {
         const UClass* Class = nullptr; UFunction* Fn = nullptr;
+        mutable const UObject* Cdo = nullptr; mutable ULONGLONG NextScan = 0;
         explicit operator bool() const { return Fn != nullptr; }
-        void Call(void* Params) const {
-            const UObject* Cdo = Class->GetDefaultObj();
-            (Cdo ? Cdo : (const UObject*)Class)->ProcessEvent(Fn, Params);
+        const UObject* Object() const {
+            if (Cdo || !Class) return Cdo;
+            Cdo = LibDefaultRead(Class);
+            if (!Cdo && GetTickCount64() >= NextScan) { NextScan = GetTickCount64() + 1000; Cdo = SDK::DefaultObjImpl(Class, ""); }
+            return Cdo;
+        }
+        bool Call(void* Params) const {
+            const UObject* O = Object();
+            if (!O || !Fn) return false;
+            O->ProcessEvent(Fn, Params);
+            return true;
         }
     };
     LibFunction FindLibFunction(const char* ClassName, const char* Name) {
@@ -106,13 +121,18 @@ namespace {
                 if ((F->Class->GetCastFlags() & 0x80000) && F->GetName() == Want) { Out.Fn = (UFunction*)F; break; }
         return Out;
     }
-    // UGameplayStatics::SpawnObject(ObjectClass, Outer) through FindLibFunction.
+    // UGameplayStatics::SpawnObject(ObjectClass, Outer) through FindLibFunction. Null when it could not be called yet.
     UObject* LibSpawnObject(const UClass* ObjectClass, const UObject* Outer) {
         static LibFunction Fn; if (!Fn) Fn = FindLibFunction("GameplayStatics", "SpawnObject");
         if (!Fn || !ObjectClass) return nullptr;
         struct { const UClass* ObjectClass; const UObject* Outer; UObject* ReturnValue; } Params{ ObjectClass, Outer, nullptr };
-        Fn.Call(&Params);
+        if (!Fn.Call(&Params)) return nullptr;
         return Params.ReturnValue;
+    }
+    // Whether LibSpawnObject can run yet (GameplayStatics has its default object).
+    bool LibSpawnReady() {
+        static LibFunction Fn; if (!Fn) Fn = FindLibFunction("GameplayStatics", "SpawnObject");
+        return Fn && Fn.Object();
     }
     void SyndicateAllActors(UWorld* World, const UClass* Class, ActorList& Out) {
         Out.Items.clear();
@@ -991,12 +1011,13 @@ namespace {
     }
 
     // ---- On-screen widget list (diagnostic) -----------------------------------------------------------------------------
-    // Writes %LOCALAPPDATA%\ProjectTilted\widgets.log: every user widget that is really on screen (it and every widget it
-    // sits in are visible and not fully see-through), with the user widget it sits in and the outermost widget above it.
-    // Once per match, 20 seconds after the match world is up, and again on Ctrl+Shift+F7. For finding which game widget
-    // draws something that should not be on the HUD (8.50's Floor Is Lava showed a blue panel and placeholder kill-feed
-    // lines over the left side that Esc and Enter did not close). Read-only; game thread (WidgetMessage).
-    // widgets-off.txt in the same folder turns it off.
+    // Ctrl+Shift+F7 writes %LOCALAPPDATA%\ProjectTilted\widgets.log: every user widget that is shown (it and every widget
+    // it sits in are visible and not fully see-through), with the user widget it sits in and the outermost widget above
+    // it. For finding which game widget draws something that should not be on the HUD (Floor Is Lava and tournaments
+    // showed a blue panel and placeholder kill-feed lines over the left side). Only on that key, never by itself, and it
+    // only reads memory: no game function is called. (A version that asked every widget for its cached geometry
+    // through ProcessEvent, once per match, made Seasons 4 to X crash a few seconds later with "Pure virtual function
+    // being called".) Game thread (WidgetMessage).
     float UiSafeFloat(const UObject* O, uint32 Off) { __try { return O ? *(const float*)((const uint8*)O + Off) : 1.f; } __except (1) { return 1.f; } }
     uint8 UiSafeByte(const UObject* O, uint32 Off) { __try { return O ? *((const uint8*)O + Off) : 0; } __except (1) { return 0; } }
     struct WidgetOffsets { uint32 Vis = uint32(-1), Opacity = uint32(-1), Slot = uint32(-1), Parent = uint32(-1); };
@@ -1011,7 +1032,7 @@ namespace {
         if (Tree && UiClassName(Tree) == "WidgetTree") { const UObject* Owner = UiSafeOuter(Tree); if (Owner && StoreSafeClass(Owner) && Owner->IsA(UserWidget)) return Owner; }
         return nullptr;
     }
-    // On screen as far as the widgets can tell: it and everything it sits in are not Collapsed (1) or Hidden (2) and not
+    // Shown as far as the widgets can tell: it and everything it sits in are not Collapsed (1) or Hidden (2) and not
     // fully see-through. In: the first user widget above it. Top: the outermost widget reached.
     bool WidgetShown(const UObject* W, WidgetOffsets& Off, const UClass* UserWidget, const UObject*& In, const UObject*& Top) {
         In = nullptr; Top = W;
@@ -1028,23 +1049,9 @@ namespace {
         }
         return true;
     }
-    // Where the widget was last drawn, from UWidget.GetCachedGeometry (a plain getter): FGeometry's local size (0x0), scale
-    // (0x8) and absolute position (0xC). False when the call is not there or the widget has no size.
-    struct WidgetRect { float X = 0, Y = 0, W = 0, H = 0; };
-    bool WidgetGeometry(const UObject* W, UFunction* Fn, WidgetRect& Out) {
-        if (!Fn) return false;
-        struct { uint8 Geometry[0x100]; } P{}; // FGeometry is 0x38 bytes; room to spare for any season
-        W->ProcessEvent(Fn, &P);
-        const float* F = (const float*)P.Geometry;
-        const float Scale = F[2] > 0.f ? F[2] : 1.f;
-        Out.W = F[0] * Scale; Out.H = F[1] * Scale; Out.X = F[3]; Out.Y = F[4];
-        return Out.W > 0.f && Out.H > 0.f;
-    }
-    bool WidgetGeometrySafe(const UObject* W, UFunction* Fn, WidgetRect& Out) { __try { return WidgetGeometry(W, Fn, Out); } __except (1) { return false; } }
-    void WidgetListWrite(const char* Why) {
+    void WidgetListWrite() {
         static const UClass* UserWidget = FindClass("UserWidget");
-        static const UClass* Widget = FindClass("Widget");
-        if (!UserWidget || !Widget) return;
+        if (!UserWidget) return;
         const auto File = DataFile(L"widgets.log");
         if (File.empty()) return;
         WIN32_FILE_ATTRIBUTE_DATA Attr{};
@@ -1055,52 +1062,28 @@ namespace {
         auto Viewport = Engine ? Engine->GameViewport : nullptr;
         const UObject* World = Viewport ? (const UObject*)Viewport->World : nullptr;
         SYSTEMTIME T; GetLocalTime(&T);
-        fprintf(Out, "=== %02d:%02d:%02d pid=%lu %s, world %s ===\n", T.wHour, T.wMinute, T.wSecond, GetCurrentProcessId(), Why, StoreObjectName(World).c_str());
-        fprintf(Out, "widgets on screen at least 200x200 (class name | in | top | x,y width x height), then every user widget on screen\n");
+        fprintf(Out, "=== %02d:%02d:%02d pid=%lu Ctrl+Shift+F7, world %s ===\n", T.wHour, T.wMinute, T.wSecond, GetCurrentProcessId(), StoreObjectName(World).c_str());
+        fprintf(Out, "user widgets shown (class name | in | top)\n");
         WidgetOffsets Off;
-        UFunction* GeoFn = nullptr;
-        int Total = 0, Shown = 0;
-        std::string Users;
+        int Shown = 0;
         const int N = TUObjectArray::Num();
         for (int i = 0; i < N; ++i) {
             const UObject* Obj = TUObjectArray::GetObjectByIndex(i);
-            if (!StoreLive(Obj) || !StoreSafeClass(Obj) || !Obj->IsA(Widget)) continue;
+            if (!StoreLive(Obj) || !StoreSafeClass(Obj) || !Obj->IsA(UserWidget)) continue;
             if (Off.Vis == uint32(-1)) {
                 Off.Vis = Obj->GetOffset("Visibility"); Off.Opacity = Obj->GetOffset("RenderOpacity"); Off.Slot = Obj->GetOffset("Slot");
-                GeoFn = Obj->GetFunction("GetCachedGeometry");
                 if (Off.Vis == uint32(-1)) { fprintf(Out, "(no Visibility property on Widget)\n"); break; }
             }
             const UObject* In = nullptr; const UObject* Top = nullptr;
             if (!WidgetShown(Obj, Off, UserWidget, In, Top)) continue;
             if (!StoreLive(Top)) continue; // part of a widget class's template (WidgetArchetype), never drawn
-            ++Total;
-            WidgetRect R;
-            if (!WidgetGeometrySafe(Obj, GeoFn, R)) continue;
-            ++Shown;
-            char Line[640];
-            snprintf(Line, sizeof(Line), "%s %s | %s | %s %s | %.0f,%.0f %.0fx%.0f\n", UiClassName(Obj).c_str(), StoreObjectName(Obj).c_str(),
-                In ? UiClassName(In).c_str() : "-", UiClassName(Top).c_str(), StoreObjectName(Top).c_str(), R.X, R.Y, R.W, R.H);
-            if (R.W >= 200.f && R.H >= 200.f) fputs(Line, Out);
-            if (Obj->IsA(UserWidget) && Users.size() < 200000) Users += "  " + std::string(Line);
+            if (++Shown > 3000) break;
+            fprintf(Out, "  %s %s | %s | %s %s\n", UiClassName(Obj).c_str(), StoreObjectName(Obj).c_str(),
+                In ? UiClassName(In).c_str() : "-", UiClassName(Top).c_str(), StoreObjectName(Top).c_str());
         }
-        fputs("--- user widgets on screen ---\n", Out);
-        fputs(Users.c_str(), Out);
-        fprintf(Out, "=== %d widgets drawn of %d shown ===\n", Shown, Total);
+        fprintf(Out, "=== %d user widgets shown ===\n", Shown);
         fclose(Out);
-        Log(("widgets: " + std::to_string(Shown) + " widgets drawn, written to widgets.log (" + Why + ")").c_str());
-    }
-    void WidgetListTick(bool Asked) {
-        static const UObject* Seen = nullptr; static int32 SeenIndex = -1; static ULONGLONG Since = 0; static bool Done = false;
-        if (Asked) { WidgetListWrite("Ctrl+Shift+F7"); return; }
-        auto Engine = UEngine::GetEngine();
-        auto Viewport = Engine ? Engine->GameViewport : nullptr;
-        const UObject* World = Viewport ? (const UObject*)Viewport->World : nullptr;
-        if (!World) return;
-        if (World != Seen || TUObjectArray::GetObjectByIndex(SeenIndex) != Seen) { Seen = World; SeenIndex = World->Index; Since = GetTickCount64(); Done = false; return; }
-        if (Done || GetTickCount64() - Since < 20000) return;
-        Done = true;
-        if (StoreObjectName(World).find("Frontend") != std::string::npos) return; // the lobby: only matches are listed
-        WidgetListWrite("20 seconds into the match");
+        Log(("widgets: " + std::to_string(Shown) + " user widgets shown, written to widgets.log (Ctrl+Shift+F7)").c_str());
     }
     void WidgetKeyTick() {
         static bool Was = false;
@@ -2564,7 +2547,7 @@ namespace {
         alignas(16) uint8_t B[256]{};
         *(UWorld**)(B + BWorld) = World; *(const UClass**)(B + BClass) = Class; memcpy(B + BTransform, Transform, sizeof(Transform));
         if (BCollision >= 0) B[BCollision] = 1; // AlwaysSpawn
-        BeginLib.Call(B);
+        if (!BeginLib.Call(B)) return nullptr; // GameplayStatics has no default object yet: the next check tries again
         auto Actor = *(UObject**)(B + BReturn);
         if (!Actor) { Log("stw lobby: the game did not spawn the lobby state"); return nullptr; }
         alignas(16) uint8_t F[256]{};
@@ -2750,6 +2733,9 @@ namespace {
             const UClass* Class = Engine->ConsoleClass;
             if (!Class) Class = FindClass("Console");
             if (!Class || !FindLibFunction("GameplayStatics", "SpawnObject")) { State = -1; Log("console: this build has no console class or SpawnObject; console off"); return; }
+            // GameplayStatics' default object may not be there yet this early: try again next second (two minutes at most).
+            static int Waits = 0;
+            if (!LibSpawnReady()) { if (++Waits == 1) Log("console: waiting for the game to finish loading"); if (Waits > 120) { State = -1; Log("console: the game never got ready; console off"); } return; }
             Console = LibSpawnObject(Class, View);
             if (!Console) { State = -1; Log("console: could not create the console; console off"); return; }
             View->ViewportConsole = Console;
@@ -2909,8 +2895,7 @@ namespace {
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == StoreTabMessage)
             { static bool Failed = false; if (!Failed) { __try { StoreTabTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("store tab: stopped after an error"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == WidgetMessage)
-            { static bool Failed = false; const bool Asked = reinterpret_cast<MSG*>(L)->wParam == 1;
-              if (!Failed) { __try { WidgetListTick(Asked); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("widgets: stopped after an error"); } } }
+            { static bool Failed = false; if (!Failed) { __try { WidgetListWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("widgets: stopped after an error"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == StwLobbyMessage)
             { static bool Failed = false; if (!Failed) { __try { StwLobbyTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { Failed = true; Log("stw lobby: stopped after an error"); } } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == ApplyMessage) {
@@ -2979,8 +2964,7 @@ namespace {
             }
             if (GetTickCount64() >= NextRead) { NextRead = GetTickCount64() + 1000; ReadSetting(); ReadStretch(); ReadTurbo(); ReadEdit(); ReadDevCamera(); ReadInputRole(); if (InputRole) HookXInput(); CheckoutHooksTick();
                 static int AudioRound = 0; if (++AudioRound % 3 == 1) InterlockedExchange(&AudioKeepDue, 1);
-                if (MessageHook && ConsoleDue >= 0 && !FlagFile(L"console-off.txt")) { InterlockedExchange(&ConsoleDue, 1); PostMessageW(GameWindow, ConsoleMessage, 0, 0); }
-                if (MessageHook && !FlagFile(L"widgets-off.txt")) PostMessageW(GameWindow, WidgetMessage, 0, 0); }
+                if (MessageHook && ConsoleDue >= 0 && !FlagFile(L"console-off.txt")) { InterlockedExchange(&ConsoleDue, 1); PostMessageW(GameWindow, ConsoleMessage, 0, 0); } }
             if (!MessageHook) MessageHook = SetWindowsHookExW(WH_GETMESSAGE, OnMessage, nullptr, GetWindowThreadProcessId(GameWindow, nullptr));
             if (MessageHook && !MouseCoalesce::Active) { static bool Tried = false; if (!Tried) { Tried = true; Log(MouseCoalesce::Install(GetWindowThreadProcessId(GameWindow, nullptr)) ? "mouse: polling-rate merge ready (only 2000-8000 Hz mice are merged)" : "mouse: polling-rate merge off"); } }
             { static ULONGLONG NextSquad = 0, NextReport = 0; static int Reports = 0;
@@ -3178,14 +3162,44 @@ namespace {
 
 // Crash breadcrumbs. Some client crashes (Pre-Season, leaving the bus) end the process without the engine's crash
 // reporter running, so nothing says where it died. The first 20 access violations of a session are written to
-// syndicate-client.log with the module and offset they happened in. Most are harmless (guarded memory reads in
-// the menu); the last lines before a silent crash show where it was.
+// syndicate-client.log with the module and offset they happened in, and the first 6 with the calls that led there
+// ("fault stack"). Most are harmless (guarded memory reads in the menu); the last lines before a silent crash show
+// where it was.
 namespace {
     volatile LONG FaultLines = 0;
+    // "module+offset" of a code address, for the fault lines.
+    void FaultWhere(DWORD64 Address, char* Out, size_t Size) {
+        HMODULE Mod = nullptr; wchar_t Path[MAX_PATH] = L"?";
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)Address, &Mod) && Mod) GetModuleFileNameW(Mod, Path, MAX_PATH);
+        const wchar_t* Name = wcsrchr(Path, L'\\'); Name = Name ? Name + 1 : Path;
+        snprintf(Out, Size, " %ls+0x%llX", Name, (unsigned long long)(Address - (DWORD64)(uintptr_t)Mod));
+    }
+    // The calls that led to a fault (up to 12 frames), walked from the fault's own registers with the modules' unwind
+    // data, so a crash that is not in this module still says which code called into it. Only for the first few faults.
+    void FaultStackWalk(const CONTEXT* From, char* Out, size_t Size) {
+        CONTEXT C = *From; size_t Used = strlen(Out);
+        for (int Frame = 0; Frame < 12 && C.Rip && Used + 64 < Size; ++Frame) {
+            FaultWhere(C.Rip, Out + Used, Size - Used); Used = strlen(Out);
+            DWORD64 Base = 0; PRUNTIME_FUNCTION Fn = RtlLookupFunctionEntry(C.Rip, &Base, nullptr);
+            if (!Fn) { C.Rip = *(const DWORD64*)C.Rsp; C.Rsp += 8; continue; } // a leaf function: the return address is on top
+            void* Handler = nullptr; DWORD64 Establisher = 0;
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, Base, C.Rip, Fn, &C, &Handler, &Establisher, nullptr);
+        }
+    }
+    volatile DWORD FaultWalkThread = 0; // the thread walking a stack: a fault inside the walk is not logged again
+    void FaultStack(const CONTEXT* From) {
+        if (!From) return;
+        char Line[900] = "fault stack:";
+        FaultWalkThread = GetCurrentThreadId();
+        __try { FaultStackWalk(From, Line, sizeof(Line)); } __except (EXCEPTION_EXECUTE_HANDLER) {} // a stack that cannot be read ends the walk
+        FaultWalkThread = 0;
+        Log(Line);
+    }
     LONG CALLBACK FaultBreadcrumb(EXCEPTION_POINTERS* Info) {
         if (!Info || !Info->ExceptionRecord) return EXCEPTION_CONTINUE_SEARCH;
         const DWORD Code = Info->ExceptionRecord->ExceptionCode;
         if (Code != EXCEPTION_ACCESS_VIOLATION && Code != EXCEPTION_STACK_OVERFLOW && Code != EXCEPTION_ILLEGAL_INSTRUCTION) return EXCEPTION_CONTINUE_SEARCH;
+        if (FaultWalkThread == GetCurrentThreadId()) return EXCEPTION_CONTINUE_SEARCH;
         if (InterlockedIncrement(&FaultLines) > 20) return EXCEPTION_CONTINUE_SEARCH;
         void* At = Info->ExceptionRecord->ExceptionAddress; HMODULE Mod = nullptr; wchar_t Path[MAX_PATH] = L"?";
         if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)At, &Mod) && Mod) GetModuleFileNameW(Mod, Path, MAX_PATH);
@@ -3193,6 +3207,7 @@ namespace {
         char Line[256]; snprintf(Line, sizeof(Line), "fault: code %08lX in %ls+0x%llX (reading %p, thread %lu)", Code, Name,
             (unsigned long long)((uintptr_t)At - (uintptr_t)Mod), Info->ExceptionRecord->NumberParameters > 1 ? (void*)Info->ExceptionRecord->ExceptionInformation[1] : nullptr, GetCurrentThreadId());
         Log(Line);
+        if (FaultLines <= 6) FaultStack(Info->ContextRecord);
         return EXCEPTION_CONTINUE_SEARCH;
     }
 }
