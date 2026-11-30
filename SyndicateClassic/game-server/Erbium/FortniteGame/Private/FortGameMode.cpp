@@ -3089,7 +3089,7 @@ static ABuildingFoundation* SyndicateLobbyFoundation()
 {
     static ABuildingFoundation* Lobby = nullptr;
     if (!Lobby)
-        Lobby = FindObject<ABuildingFoundation>(L"/Game/Athena/Apollo/Maps/Apollo_POI_Foundations.Apollo_POI_Foundations.PersistentLevel.Lobby_Foundation");
+        Lobby = const_cast<ABuildingFoundation*>(FindObject<ABuildingFoundation>(L"/Game/Athena/Apollo/Maps/Apollo_POI_Foundations.Apollo_POI_Foundations.PersistentLevel.Lobby_Foundation"));
     return Lobby;
 }
 
