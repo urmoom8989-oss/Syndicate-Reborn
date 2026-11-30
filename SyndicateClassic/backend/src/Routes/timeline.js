@@ -42,7 +42,7 @@ app.get("/fortnite/api/calendar/v1/timeline", (req, res) => {
   for (const flag of extraEventFlags(memory.build))
     activeEvents.push({ eventType: flag.startsWith("EventFlag.") ? flag : `EventFlag.${flag}`, activeUntil: "9999-01-01T00:00:00.000Z", activeSince: "2019-01-01T00:00:00.000Z" });
   const isoDate = nextShopRefresh();
-  // Live event mode (syndicateLiveEvent.js): Season 4's rocket countdown runs from 5 days before the launcher's time.
+  // Live event mode (syndicateLiveEvent.js): Seasons 8 and later, the event's countdown runs from 5 days before the launcher's time.
   const countdown = liveEventCalendar(clientBuild(String(req.headers["user-agent"] || "")));
   if (countdown) activeEvents.push(...countdown.base);
   const stateOf = () => ({

@@ -5,8 +5,8 @@
 // only the one event mode (syndicateSeasonModes.js enabledModes, so the lobby tiles and the matchmaker follow), its
 // tile carries the event's name (SyndicateClient.dll renames it from lobby-names.txt, writeLobbyNames) and picture
 // (modeImage), the Compete tab has no events, and the match server (Erbium, TILTED_LIVE_EVENT_AT from the launcher)
-// keeps everyone from taking damage and starts the season's event at the set time. From 5 days before, Season 4's
-// calendar runs the rocket's countdown (Routes/timeline.js, liveEventCalendar).
+// keeps everyone from taking damage and starts the season's event at the set time. From 5 days before, Seasons 8 and
+// later should show the event's countdown where it happens (Routes/timeline.js, liveEventCalendar; see COUNTDOWN).
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -47,18 +47,24 @@ export function liveEventFor(build,{settings=load(),now=Date.now(),imageDir=IMAG
  const seconds=now/1000;
  return seconds>=live.at-BEFORE_SECONDS&&seconds<=live.at+AFTER_SECONDS?live:null;
 }
-// Season 4's rocket countdown (the flags LawinServer used): from 5 days before, EventFlag.BR_S4_Geode_Countdown runs
-// until the event time; three minutes after it, EventFlag.BR_S4_Geode_Over. The match server starts the launch itself.
-// Returns calendar states to add after the base state, as {validFrom, add:[events]} plus the events for the base state.
-export function liveEventCalendar(build,{settings=load(),now=Date.now()}={}){
+// The event's countdown, Seasons 8 and later only (Season 8's vault, Season 9's sky platforms, Season X's rocket at
+// Dusty Depot, Chapter 2 Season 2's stage). Per build, the calendar flags that turn the game's own countdown on: each
+// runs from 5 days before the event until its time. None is known yet: Erbium writes what the game files have to
+// %LOCALAPPDATA%\ProjectTilted\event-countdown-scan-<build>.txt (SyndicateCountdownScan.h), and the flags it finds go
+// here. Season 4 has no countdown on purpose.
+export const COUNTDOWN={'8.50':[],'9.40':[],'10.40':[],'12.50':[]};
+// Calendar states to add for the countdown: {base:[events for the base state], later:[{validFrom, add:[events]}]}.
+export function liveEventCalendar(build,{settings=load(),now=Date.now(),flags=COUNTDOWN}={}){
+ const list=flags[String(build||'')];
+ if(!Array.isArray(list)||!list.length)return null;
  const live=liveEventSettingsFor(build,{settings,imageDir:''});
- if(!live||build!=='4.5')return null;
+ if(!live)return null;
  const seconds=now/1000;
  if(seconds<live.at-COUNTDOWN_SECONDS||seconds>live.at+AFTER_SECONDS)return null;
  const iso=s=>new Date(s*1000).toISOString();
  return {
-  base:[{eventType:'EventFlag.BR_S4_Geode_Countdown',activeUntil:iso(live.at),activeSince:iso(live.at-COUNTDOWN_SECONDS)}],
-  later:[{validFrom:iso(live.at+180),add:[{eventType:'EventFlag.BR_S4_Geode_Over',activeUntil:'9999-01-01T00:00:00.000Z',activeSince:iso(live.at+180)}]}],
+  base:list.map(eventType=>({eventType,activeUntil:iso(live.at),activeSince:iso(live.at-COUNTDOWN_SECONDS)})),
+  later:[],
  };
 }
 // The tile names SyndicateClient.dll puts on the lobby's playlists (%LOCALAPPDATA%\ProjectTilted\lobby-names.txt,

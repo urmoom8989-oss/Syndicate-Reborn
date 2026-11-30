@@ -18,8 +18,12 @@ namespace SyndicateLauncher.Services;
 public static class LiveEvent
 {
     public const int MinutesBefore = 30, MinutesAfter = 60;
-    /// <summary>Season 4 shows the rocket's countdown this many days before (backend liveEventCalendar).</summary>
+    /// <summary>Seasons 8 and later count down to the event this many days before (backend liveEventCalendar).</summary>
     public const int CountdownDays = 5;
+
+    /// <summary>Whether the event has a countdown where it happens (Seasons 8 and later, not Season 4 or 6).</summary>
+    public static bool HasCountdown(string build) =>
+        double.TryParse(build, NumberStyles.Float, CultureInfo.InvariantCulture, out var version) && version >= 8.0;
 
     /// <summary>The seasons whose live event the match server can play (Erbium Events.h), by build.</summary>
     public static readonly IReadOnlyList<(string Build, string Season, string Event, string Note)> Events = new[]

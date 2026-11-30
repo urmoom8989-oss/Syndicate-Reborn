@@ -167,9 +167,8 @@ public sealed partial class MainViewModel
             string mode = "\"" + LiveEvent.TileName(_settings.LiveEvent) + "\" (" + (_liveEventMode?.Name ?? "Solo") + ")";
             if (left.TotalMinutes > LiveEvent.MinutesBefore)
             {
-                string countdown = _settings.LiveEvent.Build != "4.5" ? ""
-                    : left.TotalDays <= LiveEvent.CountdownDays ? " The rocket's countdown is up in the lobby."
-                    : " The rocket's countdown shows in the lobby from " + at.Value.AddDays(-LiveEvent.CountdownDays).ToString("ddd MMM d, h:mm tt", CultureInfo.CurrentCulture) + ".";
+                string countdown = !LiveEvent.HasCountdown(_settings.LiveEvent.Build) ? ""
+                    : " The countdown where the event happens is not working yet: matches of this season write event-countdown-scan-" + _settings.LiveEvent.Build + ".txt (ProjectTilted folder) to find it.";
                 return "The event starts in " + Span(left) + ". From " + LiveEvent.MinutesBefore + " minutes before, " + (choice?.Season ?? "the season") +
                        " offers only " + mode + ": bots are still there, but no one takes damage and there is no storm." + countdown + note;
             }

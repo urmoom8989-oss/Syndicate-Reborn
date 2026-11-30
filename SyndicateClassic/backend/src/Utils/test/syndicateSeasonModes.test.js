@@ -160,16 +160,19 @@ test('a near live event leaves only its mode in that build', async () => {
   assert.equal(modeEnabled('10.40', 'solo', { builds: {}, env, live }), false);
 });
 
-test('the live event lobby names its tile, and Season 4 gets the rocket countdown', async () => {
+test('the live event lobby names its tile, and only Seasons 8 and later get a countdown', async () => {
   const { liveEventCalendar, writeLobbyNames } = await import('../syndicateLiveEvent.js');
   const fs = await import('node:fs');
   const at = Math.floor(Date.now() / 1000) + 3 * 24 * 3600;
   const settings = { enabled: true, build: '4.5', at, mode: 'solo', name: 'Rocket Launch' };
-  const cal = liveEventCalendar('4.5', { settings, now: Date.now() });
-  assert.equal(cal.base[0].eventType, 'EventFlag.BR_S4_Geode_Countdown');
+  assert.equal(liveEventCalendar('4.5', { settings, now: Date.now() }), null); // Season 4: no countdown
+  const s10 = { ...settings, build: '10.40', name: 'The End' };
+  assert.equal(liveEventCalendar('10.40', { settings: s10, now: Date.now() }), null); // no flag known yet
+  const flags = { '10.40': ['EventFlag.Test_Countdown'] };
+  const cal = liveEventCalendar('10.40', { settings: s10, now: Date.now(), flags });
+  assert.equal(cal.base[0].eventType, 'EventFlag.Test_Countdown');
   assert.equal(cal.base[0].activeUntil, new Date(at * 1000).toISOString());
-  assert.equal(liveEventCalendar('4.5', { settings, now: (at - 6 * 24 * 3600) * 1000 }), null);
-  assert.equal(liveEventCalendar('10.40', { settings: { ...settings, build: '10.40' }, now: Date.now() }), null);
+  assert.equal(liveEventCalendar('10.40', { settings: s10, now: (at - 6 * 24 * 3600) * 1000, flags }), null);
   const base = fs.mkdtempSync('/tmp/syn-names-');
   assert.equal(writeLobbyNames('4.5', () => 'Playlist_DefaultSolo', { base }), true);
   assert.equal(fs.readFileSync(base + '/ProjectTilted/lobby-names.txt', 'utf8'), '');

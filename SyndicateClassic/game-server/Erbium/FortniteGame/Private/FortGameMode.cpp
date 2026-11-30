@@ -27,6 +27,7 @@ bool SyndicateListening = false; // also set by the map-load Listen hook (Misc.c
 #include "../../Erbium/Public/Misc.h"
 #include "../../Erbium/Public/Events.h"
 #include "../../Erbium/Public/SyndicateLiveEvent.h"
+#include "../../Erbium/Public/SyndicateCountdownScan.h"
 #include "../Public/BattleRoyaleGamePhaseLogic.h"
 #include "../Public/FortAthenaCreativePortal.h"
 #include "../Public/SyndicateQuickbarTrace.h"
@@ -3748,6 +3749,13 @@ void SyndicateLiveEventTick()
     if (Tick < Next)
         return;
     Next = Tick + 200;
+    {
+        // Seasons 8 and later: what the game files have for the event's countdown (SyndicateCountdownScan.h, read-only).
+        auto World = UWorld::GetWorld();
+        auto GameMode = World ? (AFortGameMode*)World->AuthorityGameMode : nullptr;
+        SyndicateCountdownScan::Tick(GameMode && GameMode->bWorldIsReady, SyndicateLiveEvent::Active && SyndicateEventLevelLoaded,
+            SyndicateLiveEvent::At(), SyndicateLiveEvent::Now());
+    }
     if (!SyndicateLiveEvent::Active)
     {
         // Started before the window: become the event match while still in warm-up.

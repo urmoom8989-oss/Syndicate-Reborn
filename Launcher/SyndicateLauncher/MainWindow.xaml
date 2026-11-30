@@ -3782,7 +3782,7 @@
                                                         <CheckBox Style="{StaticResource SwitchToggle}" IsChecked="{Binding LiveEventEnabled}" AutomationProperties.Name="Live event mode">
                                                             <StackPanel>
                                                                 <TextBlock Text="Live event mode" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                                                                <TextBlock Text="Hold a season's live event at a time you set. From 30 minutes before it, that season offers one game mode only: bots are still there, but no player or bot takes damage and there is no storm. When the timer hits zero, the season's event starts. The event's tile shows its own name, and there is no Arena or tournament while the event lobby is open. Season 4 also shows the rocket's countdown in the lobby from 5 days before."
+                                                                <TextBlock Text="Hold a season's live event at a time you set. From 30 minutes before it, that season offers one game mode only: bots are still there, but no player or bot takes damage and there is no storm. When the timer hits zero, the season's event starts. The event's tile shows its own name, and there is no Arena or tournament while the event lobby is open."
                                                                            FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                                                             </StackPanel>
                                                         </CheckBox>
