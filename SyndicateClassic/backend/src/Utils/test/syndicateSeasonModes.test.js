@@ -25,6 +25,12 @@ test('Creative is offered from Season 7, Arena from Season 8, 50v50 and Playgrou
   assert.deepEqual(availableModes('10.40'), ['solo', 'duo', 'squad', 'arenasolo', '50v50', 'gauntlet', 'solidgold', 'blitz', 'snipers', 'close',
     'highexplosives', 'disco', 'teamrumble', 'foodfight', 'floorislava', 'arenaduos', 'flyexplosives', 'finalfight', 'groundgame', 'scoreroyale',
     'playground', 'creative', 'stw']);
+  // Chapter 2 Season 3 lists every limited-time playlist but Infinity Gauntlet and Score Royale at startup, and has no
+  // Save the World zone maps.
+  assert.deepEqual(availableModes('13.40'), ['solo', 'duo', 'squad', 'arenasolo', '50v50', 'solidgold', 'blitz', 'snipers', 'close',
+    'highexplosives', 'disco', 'teamrumble', 'foodfight', 'floorislava', 'arenaduos', 'flyexplosives', 'finalfight', 'groundgame',
+    'playground', 'creative']);
+  assert.deepEqual(availableModes('12.50'), ['solo', 'duo', 'squad', 'arenasolo', 'teamrumble', 'arenaduos', 'creative', 'stw']);
   // Floor Is Lava is Season 8's solo playlist (Playlist_Fill_Solo), which 8.50 has too; 7.40 is before it came out.
   assert.ok(availableModes('8.50').includes('floorislava'));
   assert.equal(availableModes('7.40').includes('floorislava'), false);

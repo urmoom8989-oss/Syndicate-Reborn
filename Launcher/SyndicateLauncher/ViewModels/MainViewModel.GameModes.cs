@@ -430,6 +430,7 @@ public sealed partial class MainViewModel
     {
         _settings.SeasonModes ??= new();
         _settings.SeasonLayouts ??= new();
+        MigrateSeasonModes();
         SeasonModes.Load(_settings.SeasonModes, _settings.SeasonLayouts);
         foreach (var season in SeasonCatalog.GetSeasons(1).Concat(SeasonCatalog.GetSeasons(2)))
             if (season.IsReleased && SeasonModes.Available(season.BuildVersion).Count > 0)
@@ -438,6 +439,24 @@ public sealed partial class MainViewModel
                           ?? GameModeSeasons.LastOrDefault(c => c.Season.ChapterNumber == 1);
         LoadGameModeToggles();
         // Not written here: every launch writes it before Fortnite starts (GameLauncher), and a change writes it at once.
+    }
+
+    /// <summary>
+    /// Chapter 2 Season 3 now offers every limited-time mode its files have (SeasonModes.LimitedTime, Playground). A
+    /// player who had every mode 13.40 offered before turned on gets the new ones on too, once (ModesVersion 1);
+    /// turning one off afterwards sticks. Anyone else picks them in Settings &gt; Match &amp; bots &gt; Game modes.
+    /// </summary>
+    private void MigrateSeasonModes()
+    {
+        if (_settings.ModesVersion >= 1) return;
+        if (_settings.SeasonModes.TryGetValue("13.40", out var had) && had is not null)
+        {
+            string[] before = { "solo", "duo", "squad", "arenasolo", "teamrumble", "arenaduos", "creative" };
+            if (before.All(mode => had.Contains(mode, StringComparer.OrdinalIgnoreCase)))
+                foreach (var mode in SeasonModes.Available("13.40"))
+                    if (!had.Contains(mode, StringComparer.OrdinalIgnoreCase)) had.Add(mode);
+        }
+        _settings.ModesVersion = 1;
     }
 
     private void OpenLobbyEditor()

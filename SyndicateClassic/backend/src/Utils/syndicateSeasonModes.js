@@ -40,26 +40,29 @@ export const MODES = Object.freeze({
 // Limited-time modes and the builds whose game files have their playlist (launcher Services/SeasonModes.cs keeps the
 // same list). A mode stays in every later season: Epic kept the old playlists in the game, and the playlist lists of
 // 8.50, 9.40 and 10.40 have every one of them (the game logs them at startup: "Adding Playlist:"). It cannot go back to
-// seasons from before it came out, because those builds do not have its playlist. 11.00, 12.50 and 13.40 (Chapter 2) keep
-// only what they had: the launcher cannot start them, and nothing shows which Chapter 1 playlists they still have.
+// seasons from before it came out, because those builds do not have its playlist. 11.00 and 12.50 (Chapter 2) keep only
+// what they had. 13.40 (Chapter 2 Season 3) still lists every one of these playlists but Infinity Gauntlet
+// (Playlist_Ashton_Sm) and Score Royale (Playlist_Score_Solo) at startup (its game and match server logs, November
+// 2026), so it offers them all (CH2S3).
 const SEASONS = ['1.7.2','1.8.2','1.11','2.5','3.5.1','4.5','5.10','6.20','7.40','8.50','9.40','10.31','10.40'];
 const since = first => SEASONS.slice(SEASONS.indexOf(first)); // the first season with the playlist, then every later one
+const CH2S3 = '13.40';
 const LTM = {
- '50v50':since('1.11'),
+ '50v50':[...since('1.11'),CH2S3],
  gauntlet:since('4.5'),
- solidgold:since('3.5.1'),
- blitz:since('3.5.1'),
- snipers:since('3.5.1'),
- close:since('4.5'),
- highexplosives:since('4.5'), // 4.5 lists Playlist_HighExplosives_Squads
- disco:since('6.20'),
- teamrumble:[...since('7.40'),'11.00','12.50','13.40'],
- foodfight:since('7.40'),
- floorislava:since('8.50'), // Playlist_Fill_Solo: 8.50, 9.40 and 10.40 all list it
- arenaduos:[...since('8.50'),'12.50','13.40'],
- flyexplosives:since('4.5'),
- finalfight:since('4.5'),
- groundgame:since('4.5'),
+ solidgold:[...since('3.5.1'),CH2S3],
+ blitz:[...since('3.5.1'),CH2S3],
+ snipers:[...since('3.5.1'),CH2S3],
+ close:[...since('4.5'),CH2S3],
+ highexplosives:[...since('4.5'),CH2S3], // 4.5 lists Playlist_HighExplosives_Squads
+ disco:[...since('6.20'),CH2S3],
+ teamrumble:[...since('7.40'),'11.00','12.50',CH2S3],
+ foodfight:[...since('7.40'),CH2S3],
+ floorislava:[...since('8.50'),CH2S3], // Playlist_Fill_Solo: 8.50, 9.40, 10.40 and 13.40 all list it
+ arenaduos:[...since('8.50'),'12.50',CH2S3],
+ flyexplosives:[...since('4.5'),CH2S3],
+ finalfight:[...since('4.5'),CH2S3],
+ groundgame:[...since('4.5'),CH2S3],
  scoreroyale:since('4.5'),
 };
 // Seasons 4 and 5 do not have every older playlist: Epic took some out and put them back later. The game lists its
@@ -84,8 +87,8 @@ export const tilePlaylist = (build,mode) => STAND_IN[build]?.[mode] || MODES[mod
 // '/Game/Maps/Zones/Zone_Onboarding_Forest_a' does not exist", then [HOST-ISLAND-02]). Launcher SeasonModes.cs keeps
 // the same list.
 const NO_STW = new Set(['13.40']);
-// Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.
-const PLAYGROUND = new Set(since('4.5'));
+// Season 4's Playground: 5.10, 8.50, 9.40, 10.40 and 13.40 have Playlist_Playground too.
+const PLAYGROUND = new Set([...since('4.5'),CH2S3]);
 const ORDER = Object.keys(MODES);
 const BR = ['solo','duo','squad'];
 const ARENA = new Set(['8.50','9.40','10.31','10.40','11.00','12.50','13.40']);

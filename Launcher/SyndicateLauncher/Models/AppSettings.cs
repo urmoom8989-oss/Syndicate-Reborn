@@ -128,6 +128,10 @@ public sealed class AppSettings
     /// <summary>Settings &gt; Match &amp; bots &gt; Game modes: how Fortnite's mode selector lays out each build's modes
     /// (order, default, badges, locked tiles), keyed by build. A build that is not listed keeps its usual layout.</summary>
     public Dictionary<string, SeasonLayout> SeasonLayouts { get; set; } = new();
+    /// <summary>Game mode list changes already applied to the saved choices (MainViewModel.GameModes.cs,
+    /// MigrateSeasonModes). 1: Chapter 2 Season 3's limited-time modes, turned on once for a player who had every
+    /// 13.40 mode on.</summary>
+    public int ModesVersion { get; set; }
     /// <summary>Settings &gt; Item shop: how many hours each item shop lasts (1 to 168).</summary>
     public int ShopHours { get; set; } = 6;
     /// <summary>Settings &gt; Item shop: your own shop per season number; seasons without one stay automatic.</summary>
