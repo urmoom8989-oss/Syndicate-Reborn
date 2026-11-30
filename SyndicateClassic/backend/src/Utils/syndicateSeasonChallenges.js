@@ -8,6 +8,7 @@
 import fs from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {weekLocked, questLocked} from './syndicateChallengeWeeks.js';
+import {styleTail} from './syndicateStyleTags.js';
 
 const folder = fileURLToPath(new URL('../../../Runtime/Server/challenge-data/', import.meta.url));
 const seasonXpTables = new Map();
@@ -65,7 +66,6 @@ export function loadChallengeData(season) {
 
 const questKey = id => 'tilted_bundlequest_' + id.toLowerCase();
 const cosmeticTypes = /^Athena(Character|Backpack|Pickaxe|Glider|Dance|ItemWrap|LoadingScreen|SkyDiveContrail|MusicPack|Pet|PetCarrier|Spray|Emoji|Toy)$/i;
-const lastPart = tag => String(tag || '').split('.').pop();
 function findItem(items, templateId) {
   const lower = templateId.toLowerCase();
   return Object.entries(items).find(([, i]) => String(i.templateId || '').toLowerCase() === lower);
@@ -100,7 +100,8 @@ function grantRewards(profile, definition, includeStars = true) {
       if (reward.item && reward.channel && reward.tag) {
         const cosmetic = findItem(items, reward.item)?.[1]; if (!cosmetic) continue;
         cosmetic.attributes ??= {}; const variants = cosmetic.attributes.variants ??= [];
-        const channel = lastPart(reward.channel), tag = lastPart(reward.tag);
+        // Full style name after the prefix ("Color.003", not "003"): the game rebuilds the tag from it.
+        const channel = styleTail(reward.channel), tag = styleTail(reward.tag);
         let entry = variants.find(v => String(v.channel).toLowerCase() === channel.toLowerCase());
         if (!entry) variants.push(entry = {channel, active: tag, owned: []});
         if (!entry.owned.includes(tag)) entry.owned.push(tag);

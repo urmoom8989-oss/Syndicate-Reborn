@@ -42,11 +42,20 @@ export function selectedLocker(profile, random=Math.random){
  // Syndicate custom outfit (syndicateCustomOutfits.js): the base outfit is the character; the match server swaps parts.
  const custom=selectedCustomOutfit(profile.stats?.attributes);
  if(custom&&!hero&&String(result.character).toLowerCase()===custom.base.toLowerCase())result.custom=custom.name;
- const outfit=Object.values(profile.items||{}).find(x=>String(x.templateId).toLowerCase()===(`AthenaCharacter:${result.character}`).toLowerCase());
- for(const variant of outfit?.attributes?.variants||[]){
-  if(/^[a-z0-9_]{1,48}$/i.test(variant.channel||'') && /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(variant.active||'') && variant.active.length<=48 && (variant.owned||[]).includes(variant.active))
-   result[`variant_${variant.channel}`]=variant.active;
- }
+ // Styles: variant_<channel> for the outfit (at most 16; Maya has 11), style_<slot>_<channel> for the back bling,
+ // pickaxe and glider (the Build-A-Brella has 10). The match server puts them on the loadout.
+ const styled=(slot,type,key,limit)=>{
+  const item=Object.values(profile.items||{}).find(x=>String(x.templateId).toLowerCase()===(`${type}:${result[slot]}`).toLowerCase());
+  let n=0;
+  for(const variant of item?.attributes?.variants||[]){
+   if(n>=limit)break;
+   if(/^[a-z0-9_]{1,48}$/i.test(variant.channel||'') && /^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(variant.active||'') && variant.active.length<=48 && (variant.owned||[]).includes(variant.active))
+    {result[key+variant.channel]=variant.active;n++;}
+  }
+ };
+ if(result.character)styled('character','AthenaCharacter','variant_',16);
+ for(const [slot,type] of [['backpack','AthenaBackpack'],['pickaxe','AthenaPickaxe'],['glider','AthenaGlider']])
+  if(result[slot])styled(slot,type,`style_${slot}_`,12);
  return result;
 }
 export async function publishCharacter(accountId,profile){

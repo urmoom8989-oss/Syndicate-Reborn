@@ -3098,6 +3098,41 @@ static bool SyndicateLobbyIslandBuild()
     return VersionInfo.FortniteVersion >= 13.00 && VersionInfo.FortniteVersion < 14.00;
 }
 
+// The client streams a dynamic foundation's level at the transform the server replicates (DynamicFoundationRepData)
+// and inside its streaming box. The spawn island is a dynamic foundation (type 3) whose replicated transform was never
+// set: the server had the island in place (the player starts were there), but the client put the island's level at
+// the map's origin, so at the island it showed only the far-away stand-in meshes (HLOD, the "play-doh" look) and had
+// no floor of its own (the player kept switching between walking and falling). The foundation's own transform and box
+// are now replicated before anyone joins. Printed as "[Syndicate] Spawn island: placed".
+static void SyndicatePlaceLobbyIsland(ABuildingFoundation* Lobby)
+{
+    auto Transform = Lobby->GetTransform();
+    const bool HasRep = Lobby->HasDynamicFoundationRepData();
+    FVector Was{};
+    if (HasRep)
+        Was = Lobby->DynamicFoundationRepData.Translation;
+    if (Lobby->HasDynamicFoundationTransform())
+        Lobby->DynamicFoundationTransform = Transform;
+    if (HasRep)
+    {
+        Lobby->DynamicFoundationRepData.Rotation = Transform.Rotation.Rotator();
+        Lobby->DynamicFoundationRepData.Translation = Transform.Translation;
+    }
+    if (Lobby->HasStreamingData())
+    {
+        Lobby->StreamingData.FoundationLocation = Transform.Translation;
+        if (Lobby->HasStreamingBoundingBox())
+            Lobby->StreamingData.BoundingBox = Lobby->StreamingBoundingBox;
+    }
+    if (HasRep)
+        Lobby->OnRep_DynamicFoundationRepData();
+    Lobby->FlushNetDormancy();
+    Lobby->ForceNetUpdate();
+    const auto& At = Transform.Translation;
+    printf("[Syndicate] Spawn island: placed at %.0f, %.0f, %.0f for the clients (replicated spot was %.0f, %.0f, %.0f)\n",
+        (double)At.X, (double)At.Y, (double)At.Z, (double)Was.X, (double)Was.Y, (double)Was.Z);
+}
+
 static void SyndicateShowLobbyIsland()
 {
     TArray<AActor*> Starts;
@@ -3116,6 +3151,7 @@ static void SyndicateShowLobbyIsland()
     const auto At = Lobby->K2_GetActorLocation();
     printf("[Syndicate] Spawn island: Lobby_Foundation at %.0f, %.0f, %.0f turned on (it was type %d, streamed %d; %d player starts so far)\n",
         At.X, At.Y, At.Z, Type, Streamed, Before);
+    SyndicatePlaceLobbyIsland(Lobby);
 }
 
 // The warmup spawn on 13.x: when the game's own pick is not on the spawn island (no rated start: it fell back to a

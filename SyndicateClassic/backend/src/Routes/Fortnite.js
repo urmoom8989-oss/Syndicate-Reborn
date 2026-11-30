@@ -16,6 +16,7 @@ import {tilePlaylist,liveTileMode} from '../Utils/syndicateSeasonModes.js';
 import {applyHideWinUmbrellas} from '../Utils/syndicateVictoryRewards.js';
 import {ensureSeasonChallenges,ensureDailyChallenges,rerollDailyChallenge,rewardOnClaim} from '../Utils/syndicateSeasonChallenges.js';
 import {applyUnlockAll} from '../Utils/syndicateUnlockAll.js';
+import {ensureStyleTags,keepStyleExtras,CUSTOMIZABLE} from '../Utils/syndicateStyleTags.js';
 import {applyMaxProgress} from '../Utils/syndicateMaxProgress.js';
 import {heroForItemKey,heroForTemplate,withStwHeroes,stwSkinsOn,stwLockerBuilds} from '../Utils/syndicateStwHeroes.js';
 import {customOutfitForItemKey,withCustomOutfits,customOutfitBuilds} from '../Utils/syndicateCustomOutfits.js';
@@ -176,6 +177,8 @@ app.use('/fortnite/api/game/v2/profile/:accountId',verifyToken,async(req,res,nex
     const unlocked=applyUnlockAll(p,season,doc.syndicatePassPurchases||{},redeemedItems(doc))>0;
     // ...and holds this season at its last level and tier with every challenge complete (reverted when it is turned off).
     const maxed=applyMaxProgress(p,season);
+    // Style names as the game spells them (Maya's "Color.003", not "003") and every option of Maya and the Build-A-Brella.
+    const stylesFixed=ensureStyleTags(p,season)>0;
     // Packs from the launcher shop that gained items since they were bought.
     const packsTopped=topUpPurchasedPacks(doc);
     const tierSynced=syncChapter2Tier(p);
@@ -191,7 +194,7 @@ app.use('/fortnite/api/game/v2/profile/:accountId',verifyToken,async(req,res,nex
     // The Battle Pass itself is never free: it is bought in the game.
     const a3=p.stats.attributes,reached3=Math.max(1,a3.book_level||1);
     const freePass=build==='3.5.1' && ((a3.tilted_season3_free_reward_tier||0)<reached3 || (!!a3.book_purchased && (a3.tilted_season3_paid_reward_tier||0)<reached3));
-    if(switched||defaults||freePass||challenges||dailies||unlocked||maxed||passUnlocked||passSynced||packsTopped||tierSynced||passFixed||bundleFixed||defaultsHidden||umbrellasHidden){const cr=doc.profiles.common_core.rvn;
+    if(switched||defaults||freePass||challenges||dailies||unlocked||maxed||stylesFixed||passUnlocked||passSynced||packsTopped||tierSynced||passFixed||bundleFixed||defaultsHidden||umbrellasHidden){const cr=doc.profiles.common_core.rvn;
      if(freePass)applyProgression(doc.profiles,0);else {p.rvn++;p.commandRevision++;p.updated=new Date().toISOString();}
      const updates={'profiles.athena':p};if(freePass)updates['profiles.common_core']=doc.profiles.common_core;
      const result=await Profile.collection.updateOne({accountId:req.user.accountId,'profiles.athena.rvn':rvn,'profiles.common_core.rvn':cr},{$set:updates});
@@ -3222,6 +3225,9 @@ app.post(
         );
       if(Utils.GetVersion(req).season===4)ensureSeason4Styles(profile);
       let Variants = req.body.variantUpdates;
+      // Maya and the Build-A-Brella: what the game sends for them goes to the backend log (their colour pickers).
+      if(CUSTOMIZABLE.has(String(profile.items[itemToSlotID].templateId).toLowerCase()))
+        console.log('[Syndicate] style update '+profile.items[itemToSlotID].templateId+': '+JSON.stringify({fields:Object.keys(req.body),variantUpdates:Variants,optionalRichColor:req.body.optionalRichColor}).slice(0,2000));
       if (Array.isArray(Variants)) {
         for(const update of Variants)applyOwnedVariant(profile.items[itemToSlotID],update);
         ApplyProfileChanges.push({
@@ -3318,6 +3324,12 @@ app.post(
         profile.items[req.body.lockerItem].attributes.locker_slots_data.slots[
           req.body.category
         ].items = [req.body.itemToSlot];
+        // The slot also names the styles the item is worn with, like the real profiles (LawinServer does the same).
+        profile.items[req.body.lockerItem].attributes.locker_slots_data.slots[req.body.category].activeVariants = [{
+          variants: (profile.items[itemToSlotID]?.attributes?.variants || [])
+            .filter(v => v && typeof v.channel === "string" && typeof v.active === "string")
+            .map(v => ({ channel: v.channel, active: v.active })),
+        }];
         profile.stats.attributes[
           `favorite_${req.body.category}`.toLowerCase()
         ] = itemToSlotID || req.body.itemToSlot;

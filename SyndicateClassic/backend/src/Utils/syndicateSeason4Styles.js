@@ -1,4 +1,5 @@
 // Unlocks from the installed 4.00 progressive quest objectives and variant tokens.
+import {keepStyleExtras} from './syndicateStyleTags.js';
 export const styleTracks=Object.freeze([
  {id:'athenacharacter:cid_115_athena_commando_m_carbideblue',levels:[10,20,30,40,65],pickaxe:'Pickaxe_ID_047_CarbideBlue'},
  {id:'athenacharacter:cid_116_athena_commando_m_carbideblack',levels:[25,35,45,55,80],pickaxe:'Pickaxe_ID_048_CarbideBlack'}
@@ -36,8 +37,15 @@ export function ensureSeason4Styles(profile){
 export function applyOwnedVariant(item,update){
  if(!item||!update||typeof update.channel!=='string'||typeof update.active!=='string')return false;
  const v=item.attributes?.variants?.find(v=>v.channel===update.channel);
- if(!v||!Array.isArray(v.owned)||!v.owned.includes(update.active))return false;
- v.active=update.active;return true;
+ if(!v||!Array.isArray(v.owned))return false;
+ // A profile from before the style names were fixed (syndicateStyleTags.js) may hold only the last part of a style the
+ // game sends in full ("003" for Maya's "Color.003"): that is the same style, so it is saved under the game's name.
+ if(!v.owned.includes(update.active)&&update.active.includes('.')){
+  const tail=update.active.split('.').pop(),at=v.owned.indexOf(tail);
+  if(tail&&at>=0){v.owned[at]=update.active;if(v.active===tail)v.active=update.active;}
+ }
+ if(!v.owned.includes(update.active))return false;
+ v.active=update.active;keepStyleExtras(v,update);return true;
 }
 
 // Add asset-supported selections without resetting an already owned active style.

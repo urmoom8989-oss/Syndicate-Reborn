@@ -31,9 +31,12 @@ export function validateGuest(body){
  for(const [key,value] of Object.entries(body.loadout||{})){
   // Wraps travel with a LAN/Radmin guest too (wrap_0 ... wrap_6).
   if(/^wrap_[0-7]$/.test(key)){if(typeof value==='string' && /^[a-zA-Z0-9_]{1,80}$/.test(value))loadout[key]=value;continue;}
-  if(!key.startsWith('variant_'))continue;
-  if(!/^variant_[a-z0-9_]{1,48}$/i.test(key)||typeof value!=='string'||value.length>48||!(/^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(value)))throw Error('Invalid cosmetic style');
-  if(Object.keys(loadout).filter(k=>k.startsWith('variant_')).length>=8)throw Error('Too many cosmetic styles');
+  // Styles: variant_<channel> (outfit, up to 16) and style_<backpack|pickaxe|glider>_<channel> (up to 12 each).
+  const style=/^style_(backpack|pickaxe|glider)_[a-z0-9_]{1,48}$/i.exec(key);
+  if(!key.startsWith('variant_')&&!style)continue;
+  if(!(style||/^variant_[a-z0-9_]{1,48}$/i.test(key))||typeof value!=='string'||value.length>48||!(/^[a-z0-9_]+(?:\.[a-z0-9_]+)*$/i.test(value)))throw Error('Invalid cosmetic style');
+  const prefix=style?`style_${style[1].toLowerCase()}_`:'variant_';
+  if(Object.keys(loadout).filter(k=>k.toLowerCase().startsWith(prefix)).length>=(style?12:16))throw Error('Too many cosmetic styles');
   loadout[key]=value;
  }
  return {username:body.username.toLowerCase(),key:body.key,loadout};

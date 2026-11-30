@@ -205,11 +205,20 @@ static UAthenaCharacterPartItemDefinition* RestoreSyndicateAccessories(AFortPlay
         std::string Row=Line;while(!Row.empty() && (Row.back()=='\r' || Row.back()=='\n'))Row.pop_back();
         auto Equal=Row.find('=');if(Equal==std::string::npos)continue;
         auto Key=Row.substr(0,Equal),Id=Row.substr(Equal+1);
+        // Styles: variant_<channel> for the outfit (up to 16: Maya has 11), style_<backpack|pickaxe|glider>_<channel>
+        // for the other items (the Build-A-Brella has 10). Those are kept as "<slot>/<channel>"; the outfit code never
+        // matches a name with a slash, ApplySyndicateItemStyles puts them on.
+        std::string Slot;
+        if(Key.rfind("style_",0)==0){
+            for(auto S:{"backpack","pickaxe","glider"}){std::string P=std::string("style_")+S+"_";if(Key.rfind(P,0)==0){Slot=S;Key="variant_"+Key.substr(P.size());break;}}
+            if(Slot.empty())continue;
+        }
         if(Key.rfind("variant_",0)==0){
             auto Channel=Key.substr(8);bool Valid=!Channel.empty() && Channel.size()<49 && !Id.empty() && Id.size()<49;
             for(unsigned char C:Channel)if(!std::isalnum(C) && C!='_')Valid=false;
             for(unsigned char C:Id)if(!std::isalnum(C) && C!='_' && C!='.')Valid=false;
-            if(Valid && Styles.size()<8)Styles.emplace_back(Channel,Id);
+            size_t Same=0;for(auto& S:Styles)if((S.first.find('/')!=std::string::npos)==!Slot.empty())++Same;
+            if(Valid && Same<(Slot.empty()?16u:36u))Styles.emplace_back(Slot.empty()?Channel:Slot+"/"+Channel,Id);
             continue;
         }
         // Wraps (camo), Season 7+: wrap_<slot>=<WrapId> goes into the loadout's ItemWraps array (one entry per
@@ -320,13 +329,77 @@ int ApplySyndicateStyles(AFortPlayerControllerAthena* PC, AFortPlayerPawnAthena*
                     auto O=Owner->GetOffset(Property);auto P=Owner->GetProperty(Property);if(O==uint32(-1) || !P || GetFromOffset<uint32>(P,Offsets::ElementSize)<Loadout->GetPropertiesSize())continue;
                     GetFromOffset<const UObject*>(Owner,O+CharacterOff)=Character;
                     auto& Channels=GetFromOffset<TArray<uint8>>(Owner,O+ChannelsOff);if(Channels.Num()>16)continue;
-                    uint8* Found=nullptr;for(int K=0;K<Channels.Num();++K){auto Entry=&Channels.Get(K,EntrySize);if(GetFromOffset<FName>(Entry,TagOffset)==Channel){Found=Entry;break;}}
+                    // An entry of the same channel for another item (the glider's Material, say) is left alone.
+                    uint8* Found=nullptr;for(int K=0;K<Channels.Num();++K){auto Entry=&Channels.Get(K,EntrySize);if(GetFromOffset<FName>(Entry,TagOffset)!=Channel)continue;
+                        auto For=UsedForOffset!=uint32(-1)?GetFromOffset<const UObject*>(Entry,UsedForOffset):nullptr;if(!For || For==Character){Found=Entry;break;}}
                     if(Found){GetFromOffset<FName>(Found,ActiveOffset)=Active;if(UsedForOffset!=uint32(-1))GetFromOffset<const UObject*>(Found,UsedForOffset)=Character;}
                     else {uint8 Entry[256]{};GetFromOffset<FName>(Entry,TagOffset)=Channel;GetFromOffset<FName>(Entry,ActiveOffset)=Active;
                         if(UsedForOffset!=uint32(-1))GetFromOffset<const UObject*>(Entry,UsedForOffset)=Character;Channels.Add(*Entry,EntrySize);}
                 }
                 ++Applied;
             }
+        }
+    }
+    return Applied;
+}
+
+// Back bling, pickaxe and glider styles (the Build-A-Brella, Maya's set). The game keeps them in the loadout's
+// CharacterVariantChannels next to the outfit's, each entry naming its item (ItemVariantIsUsedFor). Each saved style is
+// checked against the item's own style tags in this build, like the outfit's.
+static int ApplySyndicateItemStyles(AFortPlayerControllerAthena* PC, AFortPlayerPawnAthena* Pawn, const std::vector<std::pair<std::string,std::string>>& Styles)
+{
+    if(VersionInfo.FortniteVersion<4.0 || Styles.empty())return 0;
+    auto ChannelType=FindStruct("McpVariantChannelInfo");auto Loadout=FindStruct("FortAthenaLoadout");
+    if(!ChannelType || !Loadout)return 0;
+    const int EntrySize=ChannelType->GetPropertiesSize();
+    const auto TagOffset=ChannelType->GetOffset("VariantChannelTag"),ActiveOffset=ChannelType->GetOffset("ActiveVariantTag"),UsedForOffset=ChannelType->GetOffset("ItemVariantIsUsedFor");
+    const auto ChannelsOff=Loadout->GetOffset("CharacterVariantChannels");
+    if(EntrySize<16 || EntrySize>256 || TagOffset==uint32(-1) || ActiveOffset==uint32(-1) || UsedForOffset==uint32(-1) || ChannelsOff==uint32(-1))return 0;
+    auto Strip=[](FName Name){std::string Text=Name.ToString().c_str();
+        for(auto Prefix:{"Cosmetics.Variant.Channel.","Cosmetics.Variant.Property."})if(Text.rfind(Prefix,0)==0){Text.erase(0,strlen(Prefix));break;}
+        return Text;};
+    int Applied=0;
+    static const std::pair<const char*,const char*> ItemSlots[]={{"backpack","Backpack"},{"pickaxe","Pickaxe"},{"glider","Glider"}};
+    for(auto& [Slot,Field]:ItemSlots){
+        const std::string Prefix=std::string(Slot)+"/";
+        bool Any=false;for(auto& S:Styles)if(S.first.rfind(Prefix,0)==0)Any=true;
+        auto FieldOff=Loadout->GetOffset(Field);if(!Any || FieldOff==uint32(-1))continue;
+        // The item the loadout holds (RestoreSyndicateAccessories put the saved one there).
+        UObject* Item=nullptr;
+        for(UObject* Owner:{(UObject*)PC,(UObject*)Pawn}){if(!Owner || Item)continue;
+            for(auto Property:{"CosmeticLoadoutPC","CustomizationLoadout","CosmeticLoadout"}){auto O=Owner->GetOffset(Property);auto P=Owner->GetProperty(Property);
+                if(O==uint32(-1) || !P || GetFromOffset<uint32>(P,Offsets::ElementSize)<Loadout->GetPropertiesSize())continue;
+                if(auto I=GetFromOffset<const UObject*>(Owner,O+FieldOff)){Item=const_cast<UObject*>(I);break;}}}
+        if(!Item)continue;
+        auto ItemOff=Item->GetOffset("ItemVariants");if(ItemOff==uint32(-1))continue;
+        auto& Variants=GetFromOffset<TArray<UObject*>>(Item,ItemOff);if(Variants.Num()<=0 || Variants.Num()>16)continue;
+        for(auto V:Variants)if(V){
+            auto ChannelOff=V->GetOffset("VariantChannelTag");if(ChannelOff==uint32(-1))continue;
+            auto Channel=GetFromOffset<FName>(V,ChannelOff);auto ChannelText=Strip(Channel);
+            const std::string* Saved=nullptr;
+            for(auto& S:Styles)if(S.first.rfind(Prefix,0)==0 && _stricmp(S.first.c_str()+Prefix.size(),ChannelText.c_str())==0){Saved=&S.second;break;}
+            if(!Saved)continue;
+            auto AllTagsFn=V->GetFunction("GetAllVariantTags");
+            if(!AllTagsFn || AllTagsFn->GetParamsNamed().Size!=sizeof(FGameplayTagContainer))continue;
+            auto Tags=V->Call<FGameplayTagContainer>(AllTagsFn);FName Active{};bool Valid=false;
+            for(auto Tag:Tags.GameplayTags)if(_stricmp(Strip(Tag.TagName).c_str(),Saved->c_str())==0){Active=Tag.TagName;Valid=true;break;}
+            Tags.GameplayTags.Free();Tags.ParentTags.Free();
+            if(!Valid){printf("[SyndicateLocker] %s style %s=%s is not one of this build's\n",Slot,ChannelText.c_str(),Saved->c_str());continue;}
+            for(UObject* Owner:{(UObject*)PC,(UObject*)Pawn}){if(!Owner)continue;
+                for(auto Property:{"CosmeticLoadoutPC","CustomizationLoadout","CosmeticLoadout"}){
+                    auto O=Owner->GetOffset(Property);auto P=Owner->GetProperty(Property);
+                    if(O==uint32(-1) || !P || GetFromOffset<uint32>(P,Offsets::ElementSize)<Loadout->GetPropertiesSize())continue;
+                    auto& Channels=GetFromOffset<TArray<uint8>>(Owner,O+ChannelsOff);if(Channels.Num()>48)continue;
+                    uint8* Found=nullptr;
+                    for(int K=0;K<Channels.Num();++K){auto Entry=&Channels.Get(K,EntrySize);
+                        if(GetFromOffset<FName>(Entry,TagOffset)==Channel && GetFromOffset<const UObject*>(Entry,UsedForOffset)==Item){Found=Entry;break;}}
+                    if(Found)GetFromOffset<FName>(Found,ActiveOffset)=Active;
+                    else {uint8 Entry[256]{};GetFromOffset<FName>(Entry,TagOffset)=Channel;GetFromOffset<FName>(Entry,ActiveOffset)=Active;
+                        GetFromOffset<const UObject*>(Entry,UsedForOffset)=Item;Channels.Add(*Entry,EntrySize);}
+                }
+            }
+            printf("[SyndicateLocker] %s style %s=%s\n",Slot,ChannelText.c_str(),Saved->c_str());
+            ++Applied;
         }
     }
     return Applied;
@@ -619,6 +692,8 @@ int RestoreSyndicateOutfit(AFortPlayerControllerAthena* PlayerController,AFortPl
 {
     // Reapply the selected outfit on every possession, including the aircraft pawn.
     if(SyndicateLockerBuild()){
+        // Back bling, pickaxe and glider styles go on whatever the outfit is (a Save the World hero too).
+        ApplySyndicateItemStyles(PlayerController,FortPawn,SavedStyles);
         UAthenaCharacterItemDefinition* Character=nullptr;
         if(PlayerController->HasCosmeticLoadoutPC())Character=PlayerController->CosmeticLoadoutPC.Character;
         if(!Character && PlayerController->HasCustomizationLoadout())Character=PlayerController->CustomizationLoadout.Character;

@@ -41583,11 +41583,11 @@
           },
           {
             "channel": "ClothingColor",
-            "active": "003",
+            "active": "Color.003",
             "owned": [
-              "003",
-              "004",
-              "005"
+              "Color.003",
+              "Color.004",
+              "Color.005"
             ]
           },
           {
@@ -41604,12 +41604,12 @@
           },
           {
             "channel": "Hair",
-            "active": "014",
+            "active": "Color.014",
             "owned": [
-              "014",
-              "015",
-              "016",
-              "017"
+              "Color.014",
+              "Color.015",
+              "Color.016",
+              "Color.017"
             ]
           },
           {
@@ -41661,21 +41661,28 @@
           },
           {
             "channel": "Pattern",
-            "active": "001",
+            "active": "Color.001",
             "owned": [
-              "001",
-              "002"
+              "Color.001",
+              "Color.002"
             ]
           },
           {
             "channel": "Mesh",
-            "active": "009",
+            "active": "Color.009",
             "owned": [
-              "009",
-              "010",
-              "011",
-              "012",
-              "013"
+              "Color.009",
+              "Color.010",
+              "Color.011",
+              "Color.012",
+              "Color.013"
+            ]
+          },
+          {
+            "channel": "RichColor",
+            "active": "RichColor",
+            "owned": [
+              "RichColor"
             ]
           }
         ],
@@ -122135,7 +122142,112 @@
         "level": 1,
         "item_seen": true,
         "xp": 0,
-        "variants": [],
+        "variants": [
+          {
+            "channel": "Mesh",
+            "active": "Stage1",
+            "owned": [
+              "Stage1",
+              "Stage2",
+              "Stage3",
+              "Stage4",
+              "Stage5",
+              "Stage6",
+              "Stage7",
+              "Stage8",
+              "Stage9",
+              "Stage10"
+            ]
+          },
+          {
+            "channel": "Progressive",
+            "active": "Stage11",
+            "owned": [
+              "Stage11",
+              "Stage12",
+              "Stage13",
+              "Stage14",
+              "Stage15",
+              "Stage16",
+              "Stage17",
+              "Stage18"
+            ]
+          },
+          {
+            "channel": "Parts",
+            "active": "Mat1",
+            "owned": [
+              "Mat1",
+              "Mat2",
+              "Mat3",
+              "Mat4",
+              "Mat5",
+              "Mat6",
+              "Mat7",
+              "Mat8",
+              "Mat9",
+              "Mat10",
+              "Mat11"
+            ]
+          },
+          {
+            "channel": "Material",
+            "active": "Mat12",
+            "owned": [
+              "Mat12",
+              "Mat13",
+              "Mat14",
+              "Mat15",
+              "Mat16",
+              "Mat17",
+              "Mat18",
+              "Mat19",
+              "Mat20"
+            ]
+          },
+          {
+            "channel": "RichColor",
+            "active": "RichColor",
+            "owned": [
+              "RichColor"
+            ]
+          },
+          {
+            "channel": "RichColor2",
+            "active": "RichColor",
+            "owned": [
+              "RichColor"
+            ]
+          },
+          {
+            "channel": "RichColor3",
+            "active": "RichColor",
+            "owned": [
+              "RichColor"
+            ]
+          },
+          {
+            "channel": "RichColor4",
+            "active": "RichColor",
+            "owned": [
+              "RichColor"
+            ]
+          },
+          {
+            "channel": "RichColor5",
+            "active": "RichColor",
+            "owned": [
+              "RichColor"
+            ]
+          },
+          {
+            "channel": "RichColor6",
+            "active": "RichColor",
+            "owned": [
+              "RichColor"
+            ]
+          }
+        ],
         "favorite": false
       },
       "quantity": 1
