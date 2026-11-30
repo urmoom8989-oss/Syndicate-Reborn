@@ -84,6 +84,19 @@ uint8 SyndicateSquadIdFor(uint8 TeamIndex, uint8 TeamSquadId); // FortGameMode.c
 extern bool bIsLargeTeamGame; // FortGameMode.cpp: the playlist is a large-team mode (Team Rumble, 50v50)
 namespace SpectraBots
 {
+    // Calls a replication notify (OnRep_...) safely on every build. Some builds give a notify the old value as a
+    // parameter (13.40's OnRep_Health takes the old attribute); ProcessEvent with no parameter buffer then reads
+    // address 0 and the match server crashes. The parameters get a zeroed buffer, with the old value first if given.
+    inline void SyndicateCallNotify(const UObject* Obj,UFunction* Fn,const void* Old=nullptr,size_t OldSize=0)
+    {
+        if(!Obj || !Fn)return;
+        const size_t Size=Fn->GetParamsNamed().Size;
+        if(Size==0){Obj->ProcessEvent(Fn,nullptr);return;}
+        std::vector<uint8> Data((std::max)(Size,size_t(16)),0);
+        if(Old && OldSize)memcpy(Data.data(),Old,(std::min)(OldSize,Size));
+        Obj->ProcessEvent(Fn,Data.data());
+    }
+
     // SDK::FindClass/FindEnum/FindStruct walk the whole object array on every call. The bot
     // code calls them many times per bot per frame; on Season 6+ several names are missing
     // or sit far down the array, which alone cost ~2 ms per bot per frame. Remember results
@@ -2291,6 +2304,15 @@ namespace SpectraBots
         Utils::GetAll(FindClass("PlayerStart"), Starts);
         int Count = Starts.Num();
         if (Count <= 0)
+        {
+            Starts.Free();
+            return;
+        }
+        // A spawn island streams in after the world loads (13.x turns its foundation on then): with only a start or
+        // two, wait up to a minute for the island's starts before settling the bounds.
+        static ULONGLONG FirstTry = 0;
+        if (!FirstTry) FirstTry = GetTickCount64();
+        if (Count < 4 && GetTickCount64() - FirstTry < 60000)
         {
             Starts.Free();
             return;
@@ -6138,7 +6160,7 @@ namespace SpectraBots
         ReplicateHarvestSwing(B);
         auto FireTime=W->GetOffset("LastFireTimeVerified");
         if(FireTime!=uint32(-1))GetFromOffset<float>(W,FireTime)=static_cast<float>(UGameplayStatics::GetTimeSeconds(UWorld::GetWorld()));
-        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))W->ProcessEvent(Notify,nullptr);
+        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))SyndicateCallNotify(W,Notify);
         W->ForceNetUpdate();B.Firing=true;B.BurstTime=.45f;
         ReplicateBotShot(B,Piece,Point,Normal,false,false,50.f,true);
         DamageBotBuilding(B,Piece,50.f,W,Point,Normal);
@@ -7603,7 +7625,7 @@ if(GetEnvironmentVariableW(L"TILTED_KNOCK_VISIBILITY_TEST",nullptr,0) && B.Bleed
             if(B.Pawn->PlayerState!=B.State) {
                 AppendBotLog("legacy knock: restoring player state cleared by native death\n");
                 B.Pawn->PlayerState=B.State;
-                if(auto Rep=B.Pawn->GetFunction("OnRep_PlayerState"))B.Pawn->ProcessEvent(Rep,nullptr);
+                if(auto Rep=B.Pawn->GetFunction("OnRep_PlayerState"))SyndicateCallNotify(B.Pawn,Rep);
             }
             if(auto F=B.Pawn->GetFunction("SetActorEnableCollision"))B.Pawn->Call<void>(F,true);
             B.Pawn->ForceNetUpdate();
@@ -7742,11 +7764,15 @@ if(GetEnvironmentVariableW(L"TILTED_KNOCK_VISIBILITY_TEST",nullptr,0) && B.Bleed
         auto Type=FindStruct("FortGameplayAttributeData");if(!Set || !Type || !std::isfinite(Value))return false;
         auto Prop=Set->GetProperty("Health");auto Off=Set->GetOffset("Health");if(!Prop || Off==uint32(-1))return false;
         auto Size=GetFromOffset<uint32>(Prop,Offsets::ElementSize);
+        // The attribute as it was, for OnRep_Health's old value below.
+        uint8 Old[64]{};memcpy(Old,(uint8*)Set+Off,(std::min)(size_t(Size),sizeof(Old)));
         for(auto Name:{"BaseValue","CurrentValue","UnclampedBaseValue","UnclampedCurrentValue"}){
             auto F=Type->GetOffset(Name);if(F!=uint32(-1) && F+4<=Size)memcpy((uint8*)Set+Off+F,&Value,4);
         }
-        // Notify health observers without resetting MaxHealth (ForceBuildingHealth does both).
-        if(auto Rep=Set->GetFunction("OnRep_Health"))Set->ProcessEvent(Rep,nullptr);
+        // Notify health observers without resetting MaxHealth (ForceBuildingHealth does both). On 13.40 OnRep_Health
+        // takes the old attribute as a parameter; calling it with no parameter buffer read address 0 and crashed the
+        // match server while bots harvested walls (SyndicateCallNotify).
+        if(auto Rep=Set->GetFunction("OnRep_Health"))SyndicateCallNotify(Set,Rep,Old,(std::min)(size_t(Size),sizeof(Old)));
         Wall->ForceNetUpdate();return fabs(Wall->GetHealth()-Value)<.1f;
     }
 
@@ -8936,7 +8962,7 @@ if(GetEnvironmentVariableW(L"TILTED_KNOCK_VISIBILITY_TEST",nullptr,0) && B.Bleed
             if(B.Pawn->HasbWeaponActivated()) {B.Pawn->bWeaponActivated=false;B.Pawn->ForceNetUpdate();}
             if(auto Rep=W->GetFunction("SetReplicates"))W->Call<void>(Rep,true);
             W->bAlwaysRelevant=false;W->bNetUseOwnerRelevancy=true;W->bOnlyRelevantToOwner=false;W->SetNetDormancy(1);
-            if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))W->ProcessEvent(Notify,nullptr);
+            if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))SyndicateCallNotify(W,Notify);
             W->ForceNetUpdate();
             B.Firing=true; B.BurstTime=(Stats.Semi || Stats.Burst)?.06f:(std::max)(.18f,Interval*1.5f);
             // Do not hit through terrain, walls, or another pawn.
@@ -9050,7 +9076,7 @@ if(GetEnvironmentVariableW(L"TILTED_KNOCK_VISIBILITY_TEST",nullptr,0) && B.Bleed
         if(FireTime!=uint32(-1))GetFromOffset<float>(W,FireTime)=static_cast<float>(UGameplayStatics::GetTimeSeconds(UWorld::GetWorld()));
         if(auto Rep=W->GetFunction("SetReplicates"))W->Call<void>(Rep,true);
         W->bAlwaysRelevant=false;W->bNetUseOwnerRelevancy=true;W->bOnlyRelevantToOwner=false;W->SetNetDormancy(1);
-        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))W->ProcessEvent(Notify,nullptr);
+        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))SyndicateCallNotify(W,Notify);
         W->ForceNetUpdate();B.Firing=true;B.BurstTime=.45f;++B.Shots;
         // The swing lands on whatever is in front: the opponent, or a wall/build in the way.
         auto From=Location;From.Z+=50;auto To=At;To.Z+=35;
@@ -9116,7 +9142,7 @@ if(GetEnvironmentVariableW(L"TILTED_KNOCK_VISIBILITY_TEST",nullptr,0) && B.Bleed
         ReplicateHarvestSwing(B);
         auto FireTime=W->GetOffset("LastFireTimeVerified");
         if(FireTime!=uint32(-1))GetFromOffset<float>(W,FireTime)=static_cast<float>(UGameplayStatics::GetTimeSeconds(UWorld::GetWorld()));
-        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))W->ProcessEvent(Notify,nullptr);
+        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))SyndicateCallNotify(W,Notify);
         W->ForceNetUpdate();B.Firing=true;B.BurstTime=.45f;
         ReplicateBotShot(B,Piece,Point,Normal,false,false,50.f,true);
         DamageBotBuilding(B,Piece,50.f,W,Point,Normal);
@@ -9462,7 +9488,7 @@ if(GetEnvironmentVariableW(L"TILTED_KNOCK_VISIBILITY_TEST",nullptr,0) && B.Bleed
         if(auto Rep=W->GetFunction("SetReplicates"))W->Call<void>(Rep,true);
         W->bAlwaysRelevant=false;W->bNetUseOwnerRelevancy=true;W->bOnlyRelevantToOwner=false;W->SetNetDormancy(1);
         // Melee montage drives the swing; the ranged-fire batch would restart weapon activation.
-        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))W->ProcessEvent(Notify,nullptr);
+        if(auto Notify=W->GetFunction("OnRep_LastFireTimeVerified"))SyndicateCallNotify(W,Notify);
         W->ForceNetUpdate();B.Firing=true;B.BurstTime=.45f;
         const bool TakeEligible=BuildFightSeason() && B.Skill>=2 && B.Enemy.Get() && Wall->bPlayerPlaced && Wall->Team!=B.State->TeamIndex && Wall->Class->Name.ToString().find("Solid")!=std::string::npos;
         auto TakeLocation=Wall->K2_GetActorLocation();auto TakeRotation=Wall->K2_GetActorRotation();
@@ -12669,8 +12695,12 @@ for(auto T=(const UStruct*)V->Class;T;T=T->GetSuper())Dump(T);
     }
     inline void SyncLegacyHumanTeams(UWorld* World,float DT,const std::vector<AFortPlayerStateAthena*>* TestHumans=nullptr)
     {
-        // All Syndicate seasons (1.11, 3.5, 4.x, 5.x); it returns early if a season lacks these classes.
-        if(VersionInfo.FortniteVersion!=1.11 && !EarlyChapterOne() && (VersionInfo.FortniteVersion<3.5 || VersionInfo.FortniteVersion>=12))return;
+        // All Syndicate seasons (1.11, 3.5, 4.x, 5.x); it returns early if a season lacks these classes. Chapter 2
+        // Season 3 (13.x) too: without it the bots on the player's squad were never on the player's team actor or
+        // the controller's TeamMembers roster, so the squad list showed only the player and every mode looked like
+        // Solo (the game counted 1 squad member).
+        const bool ChapterTwoSeasonThree=std::floor(VersionInfo.FortniteVersion)==13;
+        if(VersionInfo.FortniteVersion!=1.11 && !EarlyChapterOne() && !ChapterTwoSeasonThree && (VersionInfo.FortniteVersion<3.5 || VersionInfo.FortniteVersion>=12))return;
         static float Wait=0;Wait-=DT;if(!TestHumans && Wait>0)return;Wait=1.f;
         auto GS=World?(AFortGameStateAthena*)World->GameState:nullptr;auto Net=World?(UNetDriver*)World->NetDriver:nullptr;
         auto TeamClass=FindClass("FortTeamInfo"),PrivateClass=FindClass("FortTeamPrivateInfo");

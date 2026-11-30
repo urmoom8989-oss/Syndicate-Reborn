@@ -134,7 +134,9 @@ void AFortPlayerControllerAthena::GetPlayerViewPoint(AFortPlayerControllerAthena
 static bool SyndicateLockerBuild()
 {
     auto V=VersionInfo.FortniteVersion;
-    return V==1.72 || V==1.8 || V==1.81 || V==1.82 || V==1.11 || (V>=3.5 && V<13); // 11.x: Chapter 2 Season 1; 12.x: Season 2
+    // 11.x: Chapter 2 Season 1; 12.x: Season 2; 13.x: Season 3 (it was left out, so 13.40 never put the saved outfit
+    // on: every player was a default recruit in the match).
+    return V==1.72 || V==1.8 || V==1.81 || V==1.82 || V==1.11 || (V>=3.5 && V<14);
 }
 // Path of a soft object reference, for StaticLoadObject when it is not loaded yet.
 static std::wstring SyndicateSoftPath(FSoftObjectPtr& Soft)
@@ -1080,7 +1082,9 @@ void AFortPlayerControllerAthena::ServerAttemptAircraftJump_(UObject* Context, F
 	// while RestartPlayer put a non-skydiving pawn at a spawn pad and then in the sky.
 	if (VersionInfo.FortniteVersion >= 11.00 || (FConfiguration::bLateGame && VersionInfo.FortniteVersion >= 2.00))
 	{
-		static auto bIsComp = Context->IsA(FindClass("FortControllerComponent_Aircraft"));
+		// Per call: the controller's own jump and the aircraft component's (13.x) can both arrive here.
+		static auto CompClass = FindClass("FortControllerComponent_Aircraft");
+		const bool bIsComp = CompClass && Context->IsA(CompClass);
 		if (bIsComp)
 			PlayerController = (AFortPlayerControllerAthena*)((UActorComponent*)Context)->GetOwner();
 		else

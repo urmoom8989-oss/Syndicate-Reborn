@@ -3079,6 +3079,93 @@ void HideFoundation(const ABuildingFoundation* Foundation)
     Foundation->SetDynamicFoundationEnabled(false);
 }
 
+// Chapter 2 Season 3 (13.x) spawn island. Its island is the Lobby_Foundation of Apollo_POI_Foundations (in the far
+// corner, 179712, -174080), and on 13.40 that foundation's level was never streamed in on the match server: the map
+// had a single player start, the game found no spawn ("FindPlayerStart: PATHS NOT DEFINED or NO PLAYERSTART with
+// positive rating"), players spawned in the middle of the map and the bots, which spawn at the player starts, were
+// spread over the whole island. The foundation is turned on once the world loads (ShowFoundation), and the warmup
+// spawn takes one of its player starts (SyndicateLobbyStart). Printed as "[Syndicate] Spawn island:".
+static ABuildingFoundation* SyndicateLobbyFoundation()
+{
+    static ABuildingFoundation* Lobby = nullptr;
+    if (!Lobby)
+        Lobby = FindObject<ABuildingFoundation>(L"/Game/Athena/Apollo/Maps/Apollo_POI_Foundations.Apollo_POI_Foundations.PersistentLevel.Lobby_Foundation");
+    return Lobby;
+}
+
+static bool SyndicateLobbyIslandBuild()
+{
+    return VersionInfo.FortniteVersion >= 13.00 && VersionInfo.FortniteVersion < 14.00;
+}
+
+static void SyndicateShowLobbyIsland()
+{
+    TArray<AActor*> Starts;
+    Utils::GetAll(FindClass("PlayerStart"), Starts);
+    const int Before = Starts.Num();
+    Starts.Free();
+    auto Lobby = SyndicateLobbyFoundation();
+    if (!Lobby)
+    {
+        printf("[Syndicate] Spawn island: no Lobby_Foundation in this build (%d player starts)\n", Before);
+        return;
+    }
+    const int Type = Lobby->HasDynamicFoundationType() ? (int)Lobby->DynamicFoundationType : -1;
+    const int Streamed = Lobby->HasbServerStreamedInLevel() ? (int)Lobby->GetbServerStreamedInLevel() : -1;
+    ShowFoundation(Lobby);
+    const auto At = Lobby->K2_GetActorLocation();
+    printf("[Syndicate] Spawn island: Lobby_Foundation at %.0f, %.0f, %.0f turned on (it was type %d, streamed %d; %d player starts so far)\n",
+        At.X, At.Y, At.Z, Type, Streamed, Before);
+}
+
+// The warmup spawn on 13.x: when the game's own pick is not on the spawn island (no rated start: it fell back to a
+// spot in the middle of the map), one of the spawn island's player starts, at random. Only before the bus.
+static AActor* SyndicateLobbyStart(AFortGameMode* GameMode, AActor* StartSpot)
+{
+    if (!SyndicateLobbyIslandBuild())
+        return StartSpot;
+    auto GameState = GameMode->GameState;
+    if (!GameState || !GameState->HasGamePhase() || GameState->GamePhase > 2) // 2 = warmup
+        return StartSpot;
+    auto Lobby = SyndicateLobbyFoundation();
+    if (!Lobby)
+        return StartSpot;
+    const auto Island = Lobby->K2_GetActorLocation();
+    auto Near = [&](AActor* Actor)
+    {
+        if (!Actor)
+            return false;
+        const auto P = Actor->K2_GetActorLocation();
+        const double DX = P.X - Island.X, DY = P.Y - Island.Y;
+        return DX * DX + DY * DY < 40000.0 * 40000.0;
+    };
+    if (Near(StartSpot))
+        return StartSpot;
+    TArray<AActor*> Starts;
+    Utils::GetAll(FindClass("PlayerStart"), Starts);
+    std::vector<AActor*> OnIsland;
+    for (int I = 0; I < Starts.Num(); I++)
+        if (Near(Starts[I]))
+            OnIsland.push_back(Starts[I]);
+    const int Total = Starts.Num();
+    Starts.Free();
+    static int Logged = 0;
+    if (OnIsland.empty())
+    {
+        if (Logged++ < 3)
+            printf("[Syndicate] Spawn island: none of the %d player starts is on the island yet; the game's own spot is used\n", Total);
+        return StartSpot;
+    }
+    auto Pick = OnIsland[rand() % OnIsland.size()];
+    if (Logged++ < 3)
+    {
+        const auto P = Pick->K2_GetActorLocation();
+        printf("[Syndicate] Spawn island: player spawned at a spawn island start (%.0f, %.0f, %.0f; %d of %d starts are there)\n",
+            P.X, P.Y, P.Z, (int)OnIsland.size(), Total);
+    }
+    return Pick;
+}
+
 // Season X 10.31: Gotham City replaced Tilted Town during this patch and the map already labels the
 // spot Gotham City, but only Tilted Town was streamed in. Turn the Gotham City foundation on and the
 // Tilted Town one off. Every foundation is written to Runtime\Server\foundations-<version>.tsv so
@@ -3695,10 +3782,13 @@ static void SyndicateLiveEventSetup(AFortGameMode* GameMode)
 
 
 // Chapter 2 Season 3 flood (launcher Settings > Match & bots > Chapter 2 Season 3 water, Services/FloodLevel.cs):
-// TILTED_WATER_LEVEL is the stage from the flood's start, 0 (the water at its highest, as on 13.00) to 4 (the
-// lowest, the 13.40 files' own). Once the world is ready, every water level actor of the map (a class named like
-// Water...Setup/Level/Manager) gets the level through its own SetWaterLevel function or its level property and
-// OnRep, then replicates. What it found is printed to the server log ("[Syndicate] Water:").
+// TILTED_WATER_LEVEL is the stage from the flood's start, 0 (the water at its highest, as on 13.00) to 7 (the
+// lowest, the 13.40 files' own). The game's water levels count the other way: its water setup (Apollo_WaterSetup)
+// has levels WL0 to WL7, WL7 the flood's start and WL0 the last drop (13.40's own, which the 13.40 foundations
+// setup starts at); so stage s is level 7 - s. Before, stage 0 set level 0, the lowest water: no flood at all.
+// Once the world is ready, every water level actor of the map (a class named like Water...Setup/Level/Manager) gets
+// the level through its own SetWaterLevel function or its level property and OnRep, then replicates (the players'
+// games apply it: "Set Water Flood Level"). What it found is printed to the server log ("[Syndicate] Water:").
 static int SyndicateWantedWaterLevel()
 {
     static const int Value = []
@@ -3708,7 +3798,7 @@ static int SyndicateWantedWaterLevel()
         if (getenv_s(&Length, Buffer, sizeof(Buffer), "TILTED_WATER_LEVEL") != 0 || Length <= 1)
             return -1;
         const int Level = atoi(Buffer);
-        return Level >= 0 && Level <= 4 ? Level : -1;
+        return Level >= 0 && Level <= 7 ? Level : -1;
     }();
     return Value;
 }
@@ -3766,8 +3856,8 @@ void SyndicateWaterLevelTick()
                 break;
             }
         }
-        // Stages count up as the water goes down when 13.40 is at its last stage; otherwise they count the other way.
-        const int Target = Native == 0 ? 4 - Wanted : Wanted;
+        // The game's level for the stage: WL7 (highest) to WL0 (13.40's own last drop).
+        const int Target = 7 - Wanted;
         bool Set = false;
         for (auto Name : { "SetWaterLevel", "SetCurrentWaterLevel", "SetWaterLevelIndex", "ChangeWaterLevel" })
             if (auto Function = Object->GetFunction(Name))
@@ -3800,6 +3890,81 @@ void SyndicateWaterLevelTick()
             printf("[Syndicate] Water: %s has no water level function or property this build knows\n", ClassName.c_str());
     }
     printf("[Syndicate] Water: wanted stage %d, %d water actor(s), %d set\n", Wanted, Found, Changed);
+}
+
+// Chapter 2 Season 3 (13.x) battle bus, from NetDriver's tick. Once the drop window opens the bus doors must be
+// open for the players' games (the jump prompt needs GameState bAircraftIsLocked off); if the game left them locked
+// they are opened here. A real player still aboard a second after the window closes is dropped like the game does
+// (the aircraft component's jump, Erbium's ServerAttemptAircraftJump_; RestartPlayer if that did not take). On
+// 13.40 the bus never dropped anyone, because the match server had crashed by then (SpectraBots CommitBuildingHealth).
+// Printed as "[Syndicate] Bus:".
+void SyndicateBusTick()
+{
+    if (std::floor(VersionInfo.FortniteVersion) != 13)
+        return;
+    static ULONGLONG Next = 0;
+    const ULONGLONG Tick = GetTickCount64();
+    if (Tick < Next)
+        return;
+    Next = Tick + 250;
+    auto World = UWorld::GetWorld();
+    auto GameMode = World ? (AFortGameMode*)World->AuthorityGameMode : nullptr;
+    auto GameState = GameMode ? GameMode->GameState : nullptr;
+    if (!GameState || !GameState->HasGamePhase() || GameState->GamePhase != 3) // 3 = aircraft
+        return;
+    AFortAthenaAircraft* Aircraft = GameState->HasAircrafts() ? (GameState->Aircrafts.Num() > 0 ? GameState->Aircrafts[0] : nullptr)
+        : (GameState->HasAircraft() ? GameState->Aircraft : nullptr);
+    if (!Aircraft || Aircraft->bActorIsBeingDestroyed || !Aircraft->HasDropStartTime() || Aircraft->DropStartTime <= 0)
+        return;
+    const float Now = (float)UGameplayStatics::GetTimeSeconds(World);
+    if (Now < Aircraft->DropStartTime)
+        return;
+    static bool Checked = false;
+    if (!Checked)
+    {
+        Checked = true;
+        if (auto Prop = GameState->GetProperty("bAircraftIsLocked", 0x20000))
+        {
+            const uint32 Offset = GetFromOffset<uint32>(Prop, Offsets::Offset_Internal);
+            const uint8 Mask = Prop->GetFieldMask() ? Prop->GetFieldMask() : 0xFF;
+            auto& Byte = GetFromOffset<uint8>(GameState, Offset);
+            if (Byte & Mask)
+            {
+                Byte &= (uint8)~Mask;
+                GameState->ForceNetUpdate();
+                printf("[Syndicate] Bus: the doors were still locked when the drop window opened; opened them\n");
+            }
+            else
+                printf("[Syndicate] Bus: doors open (the game opened them)\n");
+        }
+        else
+            printf("[Syndicate] Bus: this build has no bAircraftIsLocked\n");
+    }
+    if (!Aircraft->HasDropEndTime() || Aircraft->DropEndTime <= 0 || Now < Aircraft->DropEndTime + 1.f)
+        return;
+    auto Net = (UNetDriver*)World->NetDriver;
+    if (!Net)
+        return;
+    static auto CompClass = FindClass("FortControllerComponent_Aircraft");
+    for (auto Conn : Net->ClientConnections)
+    {
+        auto PC = Conn ? (AFortPlayerControllerAthena*)Conn->PlayerController : nullptr;
+        auto PS = PC ? (AFortPlayerStateAthena*)PC->PlayerState : nullptr;
+        if (!PC || !PS || (PS->HasbIsABot() && PS->bIsABot) || !PC->IsInAircraft())
+            continue;
+        auto Old = PC->MyFortPawn;
+        if (CompClass && PC->GetAircraftComponent())
+            PC->GetAircraftComponent()->ServerAttemptAircraftJump(FRotator{});
+        else
+            PC->ServerAttemptAircraftJump(FRotator{});
+        bool Restarted = false;
+        if (PC->IsInAircraft() || !PC->MyFortPawn || PC->MyFortPawn == Old)
+        {
+            GameMode->RestartPlayer(PC);
+            Restarted = true;
+        }
+        printf("[Syndicate] Bus: dropped a player still aboard when the drop window closed%s\n", Restarted ? " (RestartPlayer)" : "");
+    }
 }
 
 // Live event match (SyndicateLiveEvent.h), from NetDriver's tick: no player or bot takes damage (health and shield
@@ -4153,6 +4318,10 @@ void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Re
 
         if (VersionInfo.FortniteVersion == 7.30 && !bEvent)
             ShowFoundation(FindObject<ABuildingFoundation>("/Game/Athena/Apollo/Maps/Athena_POI_Foundations.Athena_POI_Foundations.PersistentLevel.PleasentParkDefault"));
+
+        // Chapter 2 Season 3: the spawn island (SyndicateShowLobbyIsland).
+        if (SyndicateLobbyIslandBuild())
+            SyndicateShowLobbyIsland();
 
 
         if (VersionInfo.FortniteVersion == 17.50)
@@ -5413,6 +5582,9 @@ void AFortGameMode::SpawnDefaultPawnFor(UObject* Context, FFrame& Stack, AActor*
 
     if (!NewPlayer || !StartSpot)
         return;
+
+    // 13.x warmup: a spawn island start instead of the middle of the map (SyndicateLobbyStart).
+    StartSpot = SyndicateLobbyStart(GameMode, StartSpot);
 
     auto GameState = GameMode->GameState;
     AFortPlayerPawnAthena* Pawn = nullptr;
