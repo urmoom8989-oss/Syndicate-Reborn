@@ -49,6 +49,10 @@ export const catalog=[
  ['breakpoint','BREAKPOINT QUEST PACK','AthenaCharacter:CID_429_Athena_Commando_F_NeonLines','AthenaBackpack:BID_284_NeonLines'],
  ['p-1000','P-1000 QUEST PACK','AthenaCharacter:CID_534_Athena_Commando_M_PeelyMech','AthenaDance:EID_MechPeely'],
  ['rogue-spider-knight','ROGUE SPIDER KNIGHT PACK','AthenaCharacter:CID_516_Athena_Commando_M_BlackWidowRogue','AthenaBackpack:BID_346_BlackWidowRogue'],
+ // Chapter 2 starter packs: Wavebreaker (Season 1), Iris (Season 2) and Yellowjacket (Season 3).
+ ['wavebreaker','WAVEBREAKER PACK','AthenaCharacter:CID_575_Athena_Commando_F_BulletBlue','AthenaBackpack:BID_375_BulletBlueFemale','AthenaPickaxe:Pickaxe_ID_281_BulletBlueFemale'],
+ ['iris','IRIS PACK','AthenaCharacter:CID_674_Athena_Commando_F_HoodieBandit','AthenaBackpack:BID_457_HoodieBandit','AthenaPickaxe:Pickaxe_ID_343_HoodieBanditFemale'],
+ ['yellowjacket','YELLOWJACKET PACK','AthenaCharacter:CID_749_Athena_Commando_F_GraffitiAssassin','AthenaBackpack:BID_513_GraffitiAssassin','AthenaPickaxe:Pickaxe_ID_391_GraffitiAssassinFemale'],
  ].map(([id,title,...items])=>({id,title,kind:'pack',price:id==='dark-vertex'||id==='rogue-spider-knight'?2000:1000,description:'Includes every cosmetic in the pack. No V-Bucks are included.',rewards:items.map(templateId=>({templateId,quantity:1}))})),
  // Bundles: several outfits (or a set of pickaxes) in one pack, each at its own price.
  {id:'stw-pickaxes',title:'SAVE THE WORLD PICKAXE PACK',kind:'pack',price:1500,description:'Seven Save the World pickaxes: Ol\' Woody, Basic Basher, Tech Axe, Hydraulic Wrecker, Vindertech Elite, Laser Pick and Axehammer. Items only appear in seasons whose game files include them.',rewards:['AthenaPickaxe:Pickaxe_ID_STW001_Tier_1','AthenaPickaxe:Pickaxe_ID_STW007_Basic','AthenaPickaxe:Pickaxe_ID_STW002_Tier_3','AthenaPickaxe:Pickaxe_ID_STW003_Tier_4','AthenaPickaxe:Pickaxe_ID_STW004_Tier_5','AthenaPickaxe:Pickaxe_ID_STW005_Tier_6','AthenaPickaxe:Pickaxe_ID_STW006_Tier_7'].map(templateId=>({templateId,quantity:1}))},

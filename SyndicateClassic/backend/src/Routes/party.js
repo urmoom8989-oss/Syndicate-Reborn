@@ -15,12 +15,20 @@ const playlists = require("../../Matchmaker/playlists.cjs");
 
 // The captain picked a playlist in the lobby: start preparing that match server now instead of when they press
 // Ready (Matchmaker/playlists.cjs prewarm). Party members don't pick, only the captain's choice counts.
+// Each pick is printed to the backend log with what happened, so a playlist that does not start can be traced
+// (Season X Creative joins its server straight from the lobby: this is the only place its server is asked for).
+let lastPick = "";
 function prewarmFromMeta(meta) {
   try {
     for (const [key, value] of Object.entries(meta || {})) {
       if (!/playlist/i.test(key)) continue;
-      const mode = playlists.modeFromName(typeof value === "string" ? value : JSON.stringify(value));
-      if (mode) { playlists.prewarm(mode); return; }
+      const text = typeof value === "string" ? value : JSON.stringify(value);
+      const mode = playlists.modeFromName(text);
+      if (!mode) continue;
+      const why = playlists.prewarmWhy(mode);
+      const line = `${key} -> ${mode}: ${why === null ? "asked the launcher for its server" : "not asked (" + why + ")"}`;
+      if (line !== lastPick) { lastPick = line; console.log("[Syndicate] lobby playlist " + line); }
+      return;
     }
   } catch { /* matchmaking still works the old way */ }
 }

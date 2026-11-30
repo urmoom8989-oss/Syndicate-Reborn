@@ -36,7 +36,10 @@ public enum AppScreen
     Season,
     Credits,
     Studio,
-    PatchNotes
+    PatchNotes,
+    /// <summary>Classic launcher look: the player hub, rewards, stats and achievements (Views/HomeView.xaml), which
+    /// the Syndicate layout shows on Home.</summary>
+    Profile
 }
 public sealed partial class MainViewModel : ViewModelBase
 {
@@ -147,6 +150,7 @@ public sealed partial class MainViewModel : ViewModelBase
         HomeCommand = new RelayCommand(ShowHome);
         OpenPlayCommand = new RelayCommand(ShowPlay);
         OpenCreditsCommand = new RelayCommand(ShowCredits);
+        OpenProfileCommand = new RelayCommand(ShowProfile);
         OpenPatchNotesCommand = new RelayCommand(ShowPatchNotes);
         OpenStudioScreenCommand = new RelayCommand(() => { CurrentScreen = AppScreen.Studio; IsSettingsOpen = false; });
         OpenChapterCommand = new RelayCommand(OpenChapter);
@@ -194,7 +198,9 @@ public sealed partial class MainViewModel : ViewModelBase
             () => !_isAddingExclusions);
         RestoreActiveSeason();
         ShowPatchNotesAfterUpdate();
-        SelectBrowserChapter(1);
+        SelectBrowserChapter(ActiveSeason?.ChapterNumber ?? 1,
+            SeasonCatalog.AllSeasons.FirstOrDefault(s => ActiveSeason is not null &&
+                string.Equals(s.Key, ActiveSeason.Key, StringComparison.OrdinalIgnoreCase)));
         // Home must show the season the player picked, not whichever build folder was
         // imported last. Prefer the last season's linked folder; if it has none, show no build.
         string startupDirectory = _settings.GameDirectory;
@@ -227,6 +233,7 @@ public sealed partial class MainViewModel : ViewModelBase
     public ICommand HomeCommand { get; }
     public ICommand OpenPlayCommand { get; }
     public ICommand OpenCreditsCommand { get; }
+    public ICommand OpenProfileCommand { get; }
     public ICommand OpenPatchNotesCommand { get; }
     /// <summary>The Studio page (dev launcher): key art and Open Studio.</summary>
     public ICommand OpenStudioScreenCommand { get; }
@@ -441,6 +448,7 @@ public sealed partial class MainViewModel : ViewModelBase
             OnPropertyChanged(nameof(IsCreditsScreen));
             OnPropertyChanged(nameof(IsStudioScreen));
             OnPropertyChanged(nameof(IsPatchNotesScreen));
+            OnPropertyChanged(nameof(IsProfileScreen));
         }
     }
     public bool IsHomeScreen => CurrentScreen == AppScreen.Home;
@@ -450,6 +458,7 @@ public sealed partial class MainViewModel : ViewModelBase
     public bool IsCreditsScreen => CurrentScreen == AppScreen.Credits;
     public bool IsStudioScreen => CurrentScreen == AppScreen.Studio;
     public bool IsPatchNotesScreen => CurrentScreen == AppScreen.PatchNotes;
+    public bool IsProfileScreen => CurrentScreen == AppScreen.Profile;
     public ChapterInfo? SelectedChapter
     {
         get => _selectedChapter;
@@ -465,6 +474,7 @@ public sealed partial class MainViewModel : ViewModelBase
         set
         {
             if (!Set(ref _selectedSeason, value)) return;
+            OnPropertyChanged(nameof(ChapterLabel));
             OnPropertyChanged(nameof(SelectedSeasonName));
             OnPropertyChanged(nameof(SelectedSeasonHeading));
             OnPropertyChanged(nameof(SelectedSeasonStatus));
@@ -474,7 +484,8 @@ public sealed partial class MainViewModel : ViewModelBase
             CommandManager.InvalidateRequerySuggested();
         }
     }
-    public string ChapterLabel => SelectedChapter is null ? "" : $"CHAPTER {SelectedChapter.Number}";
+    public string ChapterLabel => SelectedSeason?.ChapterText
+        ?? (SelectedChapter is null ? "" : $"CHAPTER {SelectedChapter.Number}");
     public string SelectedSeasonName => SelectedSeason?.Name ?? "Select a season";
     public string SelectedSeasonHeading => (SelectedSeason?.Name ?? "Select a season").ToUpperInvariant();
     public string SelectedSeasonStatus => SelectedSeason is null ? "" : !SelectedSeason.IsReleased ? "NOT RELEASED"
@@ -562,6 +573,12 @@ public sealed partial class MainViewModel : ViewModelBase
         IsSettingsOpen = false;
         _ = Home.RefreshAsync();
     }
+    private void ShowProfile()
+    {
+        CurrentScreen = AppScreen.Profile;
+        IsSettingsOpen = false;
+        _ = Home.RefreshAsync();
+    }
     private void ShowCredits()
     {
         CurrentScreen = AppScreen.Credits;
@@ -581,8 +598,10 @@ public sealed partial class MainViewModel : ViewModelBase
     // ---------------------------------------------------------------- season browser (Play tab)
     public ObservableCollection<SeasonInfo> BrowserSeasons { get; } = new();
 
-    public int BrowserChapter => _browserChapter;
-    public string BrowserChapterLabel => $"CHAPTER {_browserChapter}";
+    // Chapter 1 and Chapter 2 share one row; the chapter button names the chapter of the season in the middle and
+    // jumps between the two.
+    public int BrowserChapter => BrowserSeason?.ChapterNumber ?? _browserChapter;
+    public string BrowserChapterLabel => $"CHAPTER {BrowserChapter}";
 
     public SeasonInfo? BrowserSeason
     {
@@ -590,6 +609,9 @@ public sealed partial class MainViewModel : ViewModelBase
         set
         {
             if (!Set(ref _browserSeason, value)) return;
+            if (value is not null) _browserChapter = value.ChapterNumber;
+            OnPropertyChanged(nameof(BrowserChapter));
+            OnPropertyChanged(nameof(BrowserChapterLabel));
             OnPropertyChanged(nameof(BrowserSeasonChapter));
             OnPropertyChanged(nameof(BrowserSeasonLabel));
             OnPropertyChanged(nameof(BrowserSeasonName));
@@ -665,20 +687,32 @@ public sealed partial class MainViewModel : ViewModelBase
         if (BrowserSeasons.Count == 0) SelectBrowserChapter(1);
     }
 
-    private void SelectBrowserChapter(int chapter)
+    /// <summary>Every season, Chapter 1 then Chapter 2, in the one row of the season browser.</summary>
+    private void FillBrowserSeasons()
+    {
+        if (BrowserSeasons.Count > 0) return;
+        foreach (var season in SeasonCatalog.AllSeasons) BrowserSeasons.Add(season);
+        OnPropertyChanged(nameof(BrowserMaxIndex));
+    }
+
+    /// <summary>Jumps the season row to a chapter: Chapter 1 to Season X (next to Chapter 2), Chapter 2 to its
+    /// Season 1. At startup (<paramref name="start"/>) it opens on the season the player last picked instead.</summary>
+    private void SelectBrowserChapter(int chapter, SeasonInfo? start = null)
     {
         if (chapter is not (1 or 2)) return;
+        FillBrowserSeasons();
         _browserChapter = chapter;
-        OnPropertyChanged(nameof(BrowserChapter));
-        OnPropertyChanged(nameof(BrowserChapterLabel));
-        BrowserSeasons.Clear();
-        foreach (var season in SeasonCatalog.GetSeasons(chapter)) BrowserSeasons.Add(season);
+        var inChapter = BrowserSeasons.Where(s => s.ChapterNumber == chapter).ToList();
+        var target = start is not null && BrowserSeasons.Contains(start) ? start
+            : chapter == 1 ? inChapter.LastOrDefault() : inChapter.FirstOrDefault();
         // Changing chapter is navigation, not a season choice: keep the home card on the
         // build the player actually selected until they click a season.
         bool previous = _suppressBrowserSync;
         _suppressBrowserSync = true;
-        try { BrowserSeason = chapter == 1 ? BrowserSeasons.LastOrDefault() : BrowserSeasons.FirstOrDefault(); }
+        try { BrowserSeason = target; }
         finally { _suppressBrowserSync = previous; }
+        OnPropertyChanged(nameof(BrowserChapter));
+        OnPropertyChanged(nameof(BrowserChapterLabel));
         OnPropertyChanged(nameof(BrowserMaxIndex));
         OnPropertyChanged(nameof(BrowserIndex));
     }
@@ -711,13 +745,17 @@ public sealed partial class MainViewModel : ViewModelBase
         var chapter = SeasonCatalog.Chapters.FirstOrDefault(c => c.Number == number);
         if (chapter is null) return;
         SelectedChapter = chapter;
-        Seasons.Clear();
-        foreach (var season in SeasonCatalog.GetSeasons(number)) Seasons.Add(season);
+        // Both chapters share the one season grid (Chapter 2's cards carry a badge); the chapter opened picks the
+        // season that starts highlighted.
+        if (Seasons.Count == 0)
+            foreach (var season in SeasonCatalog.AllSeasons) Seasons.Add(season);
         // Opening from Home should highlight the season the card is already showing.
         var active = ActiveSeason is not null && ActiveSeason.ChapterNumber == number
             ? Seasons.FirstOrDefault(s => string.Equals(s.Key, ActiveSeason.Key, StringComparison.OrdinalIgnoreCase))
             : null;
-        SelectedSeason = active ?? Seasons.FirstOrDefault(s => s.IsReleased) ?? Seasons.FirstOrDefault();
+        SelectedSeason = active
+            ?? Seasons.FirstOrDefault(s => s.ChapterNumber == number && s.IsReleased)
+            ?? Seasons.FirstOrDefault(s => s.ChapterNumber == number);
         CurrentScreen = AppScreen.Chapter;
         IsSettingsOpen = false;
     }

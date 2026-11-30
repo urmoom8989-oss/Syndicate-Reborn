@@ -76,26 +76,28 @@ function reserve(mode,accountId,dir=runtime,now=Date.now(),build=selectedBuild(d
 // captain's playlist as soon as it is picked (party meta, Routes/party.js); this asks the launcher for that
 // playlist right then, so the server is ready (or nearly) by the time Ready is pressed. It never touches a
 // server with players in it or a playlist someone else is waiting for, and reserve() works exactly as before.
-function prewarm(mode,dir=runtime,now=Date.now()){
- if(!playlistNames[mode]||mode==='intro')return false;
+function prewarm(mode,dir=runtime,now=Date.now()){return prewarmWhy(mode,dir,now)===null;}
+// Like prewarm; returns null when the launcher was asked for the playlist, else why not (for the backend log).
+function prewarmWhy(mode,dir=runtime,now=Date.now()){
+ if(!playlistNames[mode]||mode==='intro')return 'not a playlist the launcher starts';
  const build=selectedBuild(dir);
  // Creative (when turned on for this season): Season X joins its local server straight from the lobby, so the
  // server has to be switched here or Ready lands in the Solo match that was already running.
- if(mode==='creative'&&!creativeOn(build,dir))return false;
- if(mode.startsWith('arena')&&!['8.50','9.40','10.31','10.40','11.00','12.50','13.40'].includes(build))return false;
+ if(mode==='creative'&&!creativeOn(build,dir))return 'Creative is off for '+build;
+ if(mode.startsWith('arena')&&!['8.50','9.40','10.31','10.40','11.00','12.50','13.40'].includes(build))return 'no Arena on '+build;
  const live=hostStatus(dir,now);
- if(live&&live.Connected>0)return false;
- if(live&&live.Mode===mode&&live.Build===build)return false;
+ if(live&&live.Connected>0)return 'the server has players';
+ if(live&&live.Mode===mode&&live.Build===build)return 'already running';
  // A server for this playlist is already starting (no occupancy yet).
  const state=read(path.join(dir,'server.json'));
- if(!live&&state&&state.Mode===mode&&(state.Build||'4.5')===build){try{process.kill(state.Pid,0);return false;}catch{}}
+ if(!live&&state&&state.Mode===mode&&(state.Build||'4.5')===build){try{process.kill(state.Pid,0);return 'already starting';}catch{}}
  const requestFile=path.join(dir,'playlist-request.json'),request=read(requestFile);
- if(request&&request.Mode===mode&&(request.Build||'4.5')===build&&request.Expires>now)return false;
+ if(request&&request.Mode===mode&&(request.Build||'4.5')===build&&request.Expires>now)return 'already asked for';
  const ticketsDir=path.join(dir,'playlist-tickets');
  try{for(const file of fs.readdirSync(ticketsDir).filter(f=>/^[a-f0-9]{32}\.json$/.test(f))){const t=read(path.join(ticketsDir,file));
-  if(t&&t.expires>now&&t.reservedUntil>now&&!t.assignedPid&&!t.host)return false;}}catch{}
+  if(t&&t.expires>now&&t.reservedUntil>now&&!t.assignedPid&&!t.host)return 'a player is waiting for another match';}}catch{}
  write(requestFile,{Id:crypto.randomUUID(),Mode:mode,Build:build,Expires:now+600000,Prewarm:true});
- return true;
+ return null;
 }
 function modeFromName(name){const m=typeof name==='string'?name.match(/Playlist_[A-Za-z0-9_]+/):null;return m?modes[m[0].toLowerCase()]||null:null;}
 function ready(id,dir=runtime){const t=readTicket(id,dir),r=read(path.join(dir,'playlist-request.json'));if(!t||t.reservedUntil<=Date.now()||t.requestId!==r?.Id)return false;const live=hostStatus(dir);return !!live&&live.Mode===t.mode&&live.Build===(t.build||'4.5')&&selectedBuild(dir)===(t.build||'4.5')&&(!t.assignedPid||t.assignedPid===live.Pid)&&live.Accepting&&require('./readiness.cjs').isReady(dir);}
@@ -133,6 +135,11 @@ function estimateWait(id,dir=runtime,now=Date.now()){
  // The server for this playlist has not started yet (a running one for another playlist stops first).
  return Math.round(typical+5);
 }
+// Season X has no fast queue: Ready keeps you in the queue for 3 to 20 seconds (at random) even when the match server
+// is already up, as the real queue did, and the queue's wait shows one number that does not jump around. Other builds
+// join the moment their server is ready.
+const NORMAL_QUEUE=new Set(['10.40','10.31']);
+function queueDelay(build,random=Math.random){return NORMAL_QUEUE.has(String(build||''))?3000+Math.floor(random()*17001):0;}
 function ticketError(id,dir=runtime){const t=readTicket(id,dir),e=read(path.join(dir,'playlist-error.json'));return t && e?.Id===t.requestId?e.Message:null;}
 function sessionPlaylistName(mode,build){return standIn[build]?.[mode]||playlistNames[mode];}
-module.exports={sessionPlaylistName,estimateWait,noteServerReady,typicalStart,hostPort,prewarm,modeFromName,selectedBuild,requireBuild,ticketError,reserveRemote,ticketReady,releaseTicket,runtime,read,write,playlistMode,playlistNames,hostStatus,reserve,readTicket,ticketPath,ready,release};
+module.exports={sessionPlaylistName,prewarmWhy,queueDelay,estimateWait,noteServerReady,typicalStart,hostPort,prewarm,modeFromName,selectedBuild,requireBuild,ticketError,reserveRemote,ticketReady,releaseTicket,runtime,read,write,playlistMode,playlistNames,hostStatus,reserve,readTicket,ticketPath,ready,release};

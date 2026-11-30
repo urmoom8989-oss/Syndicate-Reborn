@@ -80,6 +80,10 @@ export const STAND_IN = Object.freeze({
 });
 // The playlist a mode's lobby tile uses on this build: its own, or the borrowed one on Seasons 4 and 5.
 export const tilePlaylist = (build,mode) => STAND_IN[build]?.[mode] || MODES[mode]?.playlist || null;
+// Builds whose game files have no Save the World zone maps (13.40's server: "The map
+// '/Game/Maps/Zones/Zone_Onboarding_Forest_a' does not exist", then [HOST-ISLAND-02]). Launcher SeasonModes.cs keeps
+// the same list.
+const NO_STW = new Set(['13.40']);
 // Season 4's Playground: 5.10, 8.50, 9.40 and 10.40 have Playlist_Playground too.
 const PLAYGROUND = new Set(since('4.5'));
 const ORDER = Object.keys(MODES);
@@ -96,7 +100,7 @@ export function availableModes(build){
  for(const [mode,builds] of Object.entries(LTM))if(builds.includes(build)&&!NOT_IN_FILES[build]?.includes(mode))list.push(mode);
  if(PLAYGROUND.has(build))list.push('playground');
  if(CREATIVE.has(build))list.push('creative');
- list.push('stw');
+ if(!NO_STW.has(build))list.push('stw');
  return list;
 }
 // What the lobby showed before the launcher could choose (the Dev Kit also had Creative on 11.00).

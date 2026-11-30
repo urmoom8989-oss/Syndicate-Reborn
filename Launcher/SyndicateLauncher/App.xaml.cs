@@ -49,7 +49,9 @@ public partial class App : Application
         // If the launcher is not elevated this is a no-op; the user can use the button in Settings > Launcher & files.
         if (startupSettings.AutoAddExclusions)
             _ = Services.DefenderExclusions.TryAddSilentAsync(startupSettings.GameDirectory);
-        var theme = startupSettings.Theme ?? new Models.ThemeSettings();
+        // Normalized first: settings saved before the classic launcher look was the default switch to it here, so the
+        // splash already shows the look the launcher opens in.
+        var theme = (startupSettings.Theme ?? new Models.ThemeSettings()).Normalized();
         StartupTrace.Mark("settings loaded");
 
         // The splash goes up first, on its own thread, and keeps animating while the main window is built below.

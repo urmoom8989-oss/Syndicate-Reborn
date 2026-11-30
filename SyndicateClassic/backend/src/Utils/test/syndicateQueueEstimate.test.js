@@ -25,3 +25,11 @@ test('the queue shows how long the match server still needs, learned from earlie
   playlists.write(path.join(dir,'occupancy.json'),{Pid:process.pid,Connected:0,Accepting:true});
   assert.equal(playlists.estimateWait(id,dir,Date.now()),0);
 });
+
+test('Season X has no fast queue: 3 to 20 seconds in the queue even with the server up', () => {
+  assert.equal(playlists.queueDelay('10.40', () => 0), 3000);
+  assert.equal(playlists.queueDelay('10.40', () => 0.9999999), 20000);
+  assert.equal(playlists.queueDelay('10.31', () => 0.5), 11500);
+  assert.equal(playlists.queueDelay('8.50'), 0);
+  assert.equal(playlists.queueDelay('4.5'), 0);
+});

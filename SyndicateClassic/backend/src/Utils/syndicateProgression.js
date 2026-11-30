@@ -32,7 +32,7 @@ export async function awardAccount(accountId,event=null) {
     // Season 1 (1.7.2 / 1.8.2) keeps no season of its own: its lobby shows the season that is active on the account
     // (the one played last). Its match XP used to go to Season 4 instead, so after playing another season, kills and
     // wins in Season 1 never moved the level it shows. Season 1 events now go to that same active season.
-    if(event && event.season!==1)activateSeason(doc.profiles.athena,[2,3,5,6,7,8,9,10,11,12].includes(event.season)?event.season:4);
+    if(event && event.season!==1)activateSeason(doc.profiles.athena,[2,3,5,6,7,8,9,10,11,12,13].includes(event.season)?event.season:4);
     const attr=doc.profiles.athena.stats.attributes;
     const season=activeSeason(doc.profiles.athena);
     if(!event && season===4 && attr.tilted_season4_reward_tier>=attr.book_level && attr.book_purchased)return {initialized:true};

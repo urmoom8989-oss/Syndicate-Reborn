@@ -22,6 +22,9 @@
     <SolidColorBrush x:Key="GlassBrush" Color="#B3171717" />
     <SolidColorBrush x:Key="GlassHoverBrush" Color="#D91F1F1F" />
     <SolidColorBrush x:Key="GlassStrokeBrush" Color="#24FFFFFF" />
+    <!-- Classic launcher Launch button (ThemeService recolours both from the theme's Launch colour). -->
+    <SolidColorBrush x:Key="OgLaunchBrush" Color="#93C892" />
+    <SolidColorBrush x:Key="OnOgLaunchBrush" Color="#FFFFFF" />
 
     <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#FFFFFF" Offset="0" />

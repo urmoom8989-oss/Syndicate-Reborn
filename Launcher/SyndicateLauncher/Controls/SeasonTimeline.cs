@@ -231,6 +231,7 @@ public sealed class SeasonTimeline : Canvas
         content.Children.Add(media);
         content.Children.Add(shade);
         content.Children.Add(text);
+        if (season.IsChapterTwo) AddChapterTwoBadge(content);
 
         var ring = new Border
         {
@@ -295,6 +296,37 @@ public sealed class SeasonTimeline : Canvas
             Rotate = rotate,
             Season = season
         };
+    }
+
+    // Chapter 1 and Chapter 2 share the row, so every Chapter 2 card gets a coloured top edge and a CHAPTER 2 pill.
+    private static readonly Color ChapterTwoColor = Color.FromRgb(0x3B, 0x8E, 0xFF);
+
+    private static void AddChapterTwoBadge(Grid content)
+    {
+        content.Children.Add(new Border
+        {
+            Height = 3,
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = Frozen(new SolidColorBrush(ChapterTwoColor)),
+            IsHitTestVisible = false
+        });
+        content.Children.Add(new Border
+        {
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(10, 11, 0, 0),
+            Padding = new Thickness(8, 3, 8, 3),
+            CornerRadius = new CornerRadius(9),
+            Background = Frozen(new SolidColorBrush(ChapterTwoColor)),
+            IsHitTestVisible = false,
+            Child = new TextBlock
+            {
+                Text = "CHAPTER 2",
+                FontSize = 8,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White
+            }
+        });
     }
 
     private static T Frozen<T>(T freezable) where T : Freezable

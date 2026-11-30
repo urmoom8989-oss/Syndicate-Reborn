@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {catalog} from './syndicatePassShop.js';
+const names=JSON.parse(fs.readFileSync(new URL('../local/syndicate-cosmetic-names.json',import.meta.url),'utf8'));
 
 const file=fileURLToPath(new URL('../../../Runtime/Server/store-settings.json',import.meta.url));
 let cache={at:0,mtime:-1,hiddenPacks:[],bundles:[]};
@@ -54,6 +55,9 @@ function displayAsset(p){
  const id=firstOf(p,'AthenaCharacter')||firstOf(p,'AthenaPickaxe')||firstOf(p,'AthenaGlider')||p.rewards[0].templateId.split(':')[1];
  return `/Game/Catalog/DisplayAssets/DA_Featured_${id}.DA_Featured_${id}`;
 }
+// The pack's items by name ("Wavebreaker, Dry Bag, Swell Striker"), for the STORE tab's details text.
+const itemNames=p=>p.rewards.map(r=>{const id=(r.templateId.split(':')[1]||r.templateId);return names[id.toLowerCase()]||id.replace(/_/g,' ');});
+const detailsText=p=>{const list=itemNames(p);return (p.description?p.description+' ':'')+'Includes: '+list.join(', ')+'.';};
 export const bundleTitle=p=>String(p.title||p.id).replace(/\s*•\s*/g,' - ').split(' ').map(w=>w.length>1?w[0]+w.slice(1).toLowerCase():w).join(' ');
 
 // The STORE tab's bundle storefront (real-money offers, like CurrencyStorefront). Null when no bundle is picked.
@@ -73,7 +77,8 @@ export function bundleStorefront(settings){
    giftInfo:{bIsEnabled:false,forcedGiftBoxTemplateId:'',purchaseRequirements:[],giftRecordIds:[]},
    catalogGroup:'',catalogGroupPriority:0,sortPriority:100+list.length-i, // ahead of the V-Bucks packs (sort 1 to 4)
    
-   title:bundleTitle(p),shortDescription:`${p.rewards.length} items`,description:p.description||'',
+   // The details text lists the items (the game shows no item list of its own for a real-money pack).
+   title:bundleTitle(p),shortDescription:itemNames(p).join(', '),description:detailsText(p),
    displayAssetPath:displayAsset(p),
    itemGrants:p.rewards.map(r=>({templateId:r.templateId,quantity:r.quantity||1})),fulfillmentIds:[]
   };
@@ -87,7 +92,7 @@ export function bundleBulkOffers(ids){
   const p=bundleFor(String(id));if(!p)continue;
   const appId=bundleAppStoreId(p),cents=bundleCents(p),title=bundleTitle(p);
   out[appId]={
-   id:appId,title,description:p.description||title,longDescription:p.description||title,technicalDetails:'',
+   id:appId,title,description:detailsText(p),longDescription:detailsText(p),technicalDetails:'',
    keyImages:[],categories:[{path:'addons'},{path:'addons/durable'}],namespace:'fn',status:'ACTIVE',
    creationDate:date,lastModifiedDate:date,internalName:title,items:[{id:appId,namespace:'fn'}],
    customAttributes:{},developer:'Syndicate',developerId:'o-syndicate',eulaIds:[],endOfSupport:false,mainGameItem:null,

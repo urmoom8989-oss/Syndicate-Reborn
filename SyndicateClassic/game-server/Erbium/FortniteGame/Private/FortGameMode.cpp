@@ -125,6 +125,31 @@ static std::vector<SyndicateHenchmanRecord> SyndicateHenchmen;
 // player controller (99 SpectraBots) on every network tick.
 static std::vector<AFortPlayerPawnAthena*> SyndicateHumanPawns;
 
+// A bot data's startup items (FortAthenaAIBotInventoryItems.Items). The array holds item definitions on some builds
+// and FItemAndCount structs (an int32 count, then the item definition) on others, such as 13.40; reading the structs
+// as pointers took a count for an address and crashed the match server. A first slot that is a small number, not a
+// pointer, means the struct form.
+static std::vector<UFortItemDefinition*> SyndicateStartupItems(UObject* Startup)
+{
+    std::vector<UFortItemDefinition*> Out;
+    if (!Startup) return Out;
+    auto ItemsOff = Startup->GetOffset("Items");
+    if (ItemsOff == uint32(-1)) return Out;
+    const uint8* Base = (const uint8*)Startup + ItemsOff;
+    const uint8* Data = *(const uint8* const*)Base;
+    const int32 Num = *(const int32*)(Base + 8);
+    if (!Data || Num <= 0 || Num > 64) return Out;
+    const bool Counted = *(const uint64*)Data < 0x10000;
+    const size_t Stride = Counted ? 16 : 8, At = Counted ? 8 : 0;
+    for (int32 I = 0; I < Num; ++I)
+    {
+        auto Def = *(UFortItemDefinition* const*)(Data + I * Stride + At);
+        if ((uintptr_t)Def >= 0x10000)
+            Out.push_back(Def);
+    }
+    return Out;
+}
+
 // Pick a ranged weapon from the bot data's startup inventory, then fall back to the common
 // Chapter 2 assault rifle. The Deadpool boss data has no usable starter weapon of its own.
 static UFortItemDefinition* SyndicateHenchmanWeaponDef(UObject* BotData)
@@ -136,13 +161,9 @@ static UFortItemDefinition* SyndicateHenchmanWeaponDef(UObject* BotData)
             auto Startup = GetFromOffset<UObject*>(BotData, Off);
             if (Startup)
             {
-                if (auto ItemsOff = Startup->GetOffset("Items"); ItemsOff != uint32(-1))
-                {
-                    auto& Items = GetFromOffset<TArray<UFortItemDefinition*>>(Startup, ItemsOff);
-                    for (int I = 0; I < Items.Num(); ++I)
-                        if (Items[I] && Items[I]->IsA(UFortWeaponRangedItemDefinition::StaticClass()))
-                            return Items[I];
-                }
+                for (auto Item : SyndicateStartupItems(Startup))
+                    if (Item->IsA(UFortWeaponRangedItemDefinition::StaticClass()))
+                        return Item;
             }
         }
     }
@@ -188,13 +209,10 @@ static void SyndicateGiveStartupExtras(AFortInventory* Inv, UObject* BotData, UF
     if (Off == uint32(-1)) return;
     auto Startup = GetFromOffset<UObject*>(BotData, Off);
     if (!Startup) return;
-    auto ItemsOff = Startup->GetOffset("Items");
-    if (ItemsOff == uint32(-1)) return;
-    auto& Items = GetFromOffset<TArray<UFortItemDefinition*>>(Startup, ItemsOff);
-    printf("[Syndicate][AITest] startup extras=%d\n", Items.Num());
-    for (int I = 0; I < Items.Num(); ++I)
+    const auto Items = SyndicateStartupItems(Startup);
+    printf("[Syndicate][AITest] startup extras=%d\n", int(Items.size()));
+    for (auto Def : Items)
     {
-        auto Def = Items[I];
         if (!Def || Def == Equipped) continue;
         printf("[Syndicate][AITest] startup extra %s\n", Def->Name.ToString().c_str());
         int Ammo = Def->IsA(UFortWeaponRangedItemDefinition::StaticClass()) ? 30 : 0;
@@ -3587,6 +3605,54 @@ static void SyndicateKeepPreseasonDaylight(const char* Where)
 
 static bool SyndicateEventLevelLoaded = false, SyndicateEventStormOff = false;
 
+// No storm for an event, on every season: called when the live event match is set up, from its tick while the event
+// runs, and when any event starts (Events::StartEvent, so also an event started from the console or Erbium's
+// window in a normal match). The storm is kept from forming (its start time pushed far ahead, Erbium's own storm
+// off), and a storm that already formed stops and its circle is pushed far past the island: its wall leaves the
+// map and nobody is outside it.
+void SyndicateEventStormGone()
+{
+    auto World = UWorld::GetWorld();
+    auto GameMode = World ? (AFortGameMode*)World->AuthorityGameMode : nullptr;
+    if (!GameMode)
+        return;
+    const bool First = !SyndicateEventStormOff;
+    SyndicateEventStormOff = true;
+    UFortGameStateComponent_BattleRoyaleGamePhaseLogic::bEnableZones = false;
+    UFortGameStateComponent_BattleRoyaleGamePhaseLogic::bPausedZone = true;
+    if (GameMode->HasbSafeZonePaused() && !GameMode->bSafeZonePaused)
+        GameMode->bSafeZonePaused = true;
+    auto GameState = GameMode->GameState;
+    if (GameState && GameState->HasSafeZonesStartTime() && GameState->SafeZonesStartTime > 0.f && GameState->SafeZonesStartTime < 1.0e8f)
+        GameState->SafeZonesStartTime = 1.0e9f;
+    AFortSafeZoneIndicator* Indicator = GameMode->HasSafeZoneIndicator() ? GameMode->SafeZoneIndicator : nullptr;
+    if (!Indicator && GameState && GameState->HasSafeZoneIndicator())
+        Indicator = (AFortSafeZoneIndicator*)GameState->SafeZoneIndicator;
+    if (!Indicator)
+    {
+        if (First)
+            printf("[Syndicate] Event: no storm (it will not form).\n");
+        return;
+    }
+    float Far = 10000000.f; // not const: the property setters take float& or float&& (a const float is C2665)
+    bool Changed = false;
+    if (Indicator->HasPreviousRadius() && Indicator->PreviousRadius < Far) { Indicator->PreviousRadius = Far; Changed = true; }
+    if (Indicator->HasNextRadius() && Indicator->NextRadius < Far) { Indicator->NextRadius = Far; Changed = true; }
+    if (Indicator->HasNextNextRadius() && Indicator->NextNextRadius < Far) { Indicator->NextNextRadius = Far; Changed = true; }
+    if (Indicator->HasLastRadius() && Indicator->LastRadius < Far) { Indicator->LastRadius = Far; Changed = true; }
+    if (Changed)
+    {
+        // The circle is where it would be when the shrink ends: Far, at once.
+        const float Now = (float)UGameplayStatics::GetTimeSeconds(World);
+        if (Indicator->HasSafeZoneStartShrinkTime())
+            Indicator->SafeZoneStartShrinkTime = Now - 2.f;
+        if (Indicator->HasSafeZoneFinishShrinkTime())
+            Indicator->SafeZoneFinishShrinkTime = Now - 1.f;
+        Indicator->ForceNetUpdate();
+        printf("[Syndicate] Event: the storm is gone.\n");
+    }
+}
+
 // Live event mode (SyndicateLiveEvent.h): from 30 minutes before the launcher's event time, the season's event level is
 // loaded and there is no storm; SyndicateLiveEventTick keeps everyone from taking damage and starts the event at the
 // set time. Run when the world is ready, or later from the tick while the match is still in warm-up (a match server
@@ -3618,11 +3684,9 @@ static void SyndicateLiveEventSetup(AFortGameMode* GameMode)
     }
     if (!SyndicateEventStormOff)
     {
-        SyndicateEventStormOff = true;
         if (GameMode->HasSafeZoneLocations())
             GameMode->SafeZoneLocations.Free();
-        else
-            UFortGameStateComponent_BattleRoyaleGamePhaseLogic::bEnableZones = false;
+        SyndicateEventStormGone();
     }
     printf("[Syndicate] Live event match (%s %.2f): the event starts in %lld seconds; no storm, no damage.\n",
         Event ? "event" : "no event for", Event ? Event->EventVersion : VersionInfo.FortniteVersion,
@@ -3740,6 +3804,81 @@ void SyndicateWaterLevelTick()
 
 // Live event match (SyndicateLiveEvent.h), from NetDriver's tick: no player or bot takes damage (health and shield
 // are kept too, for damage that does not check bCanBeDamaged, such as falls), and the event starts at the set time.
+// Season X's The End: once the black hole has taken the island, everyone goes into the black hole (Night Night) and
+// stays there until they restart the game, as it was. The event's own script (BP_NightNight_Scripting, the event's
+// NightNightBase) is asked to do it once its sequence is past the point of no return (ActualPointOfNoReturn seconds
+// of its PlaybackTime, plus 15 s; or 5 minutes after the start when the script does not report its playback time):
+// bPrepareClient (the players' games get ready for the black hole), then its GoToSleep, then ReturnToNight. Each
+// step is printed to the server log ("[Syndicate] The End:").
+static void SyndicateNightNightCall(UObject* Script, const char* Name)
+{
+    auto Fn = Script->GetFunction(Name);
+    if (!Fn)
+    {
+        printf("[Syndicate] The End: %s not found on the event script.\n", Name);
+        return;
+    }
+    alignas(16) uint8 Params[512]{};
+    Script->ProcessEvent(Fn, Params);
+    printf("[Syndicate] The End: called %s.\n", Name);
+}
+
+static void SyndicateNightNightTick(ULONGLONG Tick)
+{
+    static int Step = 0; // 0 waiting, 1 asked to sleep, 2 returned to night
+    static ULONGLONG SleepAt = 0;
+    if (Step >= 2)
+        return;
+    const FEvent* Event = Events::Current();
+    if (!Event || Event->EventVersion != 10.40)
+    {
+        Step = 2;
+        return;
+    }
+    static const UClass* ScriptClass = FindObject<UClass>(L"/Game/Athena/Prototype/Blueprints/NightNight/BP_NightNight_Scripting.BP_NightNight_Scripting_C");
+    if (!ScriptClass)
+    {
+        printf("[Syndicate] The End: no event script in this build; no black hole after the event.\n");
+        Step = 2;
+        return;
+    }
+    TArray<AActor*> Scripts;
+    Utils::GetAll(ScriptClass, Scripts);
+    UObject* Script = Scripts.Num() > 0 ? Scripts[0] : nullptr;
+    Scripts.Free();
+    if (!Script)
+        return;
+    if (Step == 0)
+    {
+        float Playback = 0.f, NoReturn = 255.f;
+        if (auto Off = Script->GetOffset("PlaybackTime"); Off != uint32(-1))
+            Playback = GetFromOffset<float>(Script, Off);
+        if (auto Off = Script->GetOffset("ActualPointOfNoReturn"); Off != uint32(-1))
+            NoReturn = GetFromOffset<float>(Script, Off);
+        const bool PastNoReturn = Playback > 0.f && Playback >= NoReturn + 15.f;
+        const bool LongEnough = Tick - SyndicateLiveEvent::StartedMs >= 300000;
+        if (!PastNoReturn && !LongEnough)
+            return;
+        printf("[Syndicate] The End: the black hole has the island (playback %.0f s, point of no return %.0f s); everyone goes into the black hole.\n",
+            Playback, NoReturn);
+        if (auto Prop = Script->GetProperty("bPrepareClient", 0x20000))
+        {
+            const uint32 Off = GetFromOffset<uint32>(Prop, Offsets::Offset_Internal);
+            const uint8 Mask = Prop->GetFieldMask() ? Prop->GetFieldMask() : 0xFF;
+            GetFromOffset<uint8>(Script, Off) |= Mask;
+        }
+        ((AActor*)Script)->ForceNetUpdate();
+        SyndicateNightNightCall(Script, "GoToSleep");
+        SleepAt = Tick;
+        Step = 1;
+        return;
+    }
+    if (Tick - SleepAt < 3000)
+        return;
+    SyndicateNightNightCall(Script, "ReturnToNight");
+    Step = 2;
+}
+
 void SyndicateLiveEventTick()
 {
     if (!SyndicateLiveEvent::Active && SyndicateLiveEvent::At() <= 0)
@@ -3768,6 +3907,9 @@ void SyndicateLiveEventTick()
             return;
         SyndicateLiveEventSetup(GameMode);
     }
+
+    // The game sets the storm's start time again when the bus leaves (and the late game sooner): keep it away.
+    SyndicateEventStormGone();
 
     static std::unordered_map<AFortPlayerPawnAthena*, float> Shields;
     TArray<AFortPlayerPawnAthena*> Pawns;
@@ -3801,9 +3943,12 @@ void SyndicateLiveEventTick()
     if (!SyndicateLiveEvent::Started && SyndicateLiveEvent::Now() >= SyndicateLiveEvent::At() && Tick - SyndicateLiveEvent::ReadyMs > 20000)
     {
         SyndicateLiveEvent::Started = true;
+        SyndicateLiveEvent::StartedMs = Tick;
         printf("[Syndicate] Live event: starting the event.\n");
         Events::StartEvent();
     }
+    if (SyndicateLiveEvent::Started)
+        SyndicateNightNightTick(Tick);
 }
 
 void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Ret)
@@ -4321,8 +4466,9 @@ void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Re
                     // full BotManagerSetup (controller, blackboard, nav data, patrol component, inventory
                     // and behaviour tree). The old test called the mutator directly and skipped all of
                     // that, which is why the bot froze and then crashed once its AI ticked.
+                    // Built and tested on 12.50 only; on 13.40 its native setup is not verified, so it stays off there.
                     static bool TriedNativeHenchmanV2 = false;
-                    if (!TriedNativeHenchmanV2)
+                    if (!TriedNativeHenchmanV2 && VersionInfo.FortniteVersion < 13.0)
                     {
                         TriedNativeHenchmanV2 = true;
                         auto BotManager = (UFortServerBotManagerAthena*)GameMode->ServerBotManager;
@@ -4403,14 +4549,12 @@ void AFortGameMode::ReadyToStartMatch_(UObject* Context, FFrame& Stack, bool* Re
                                 {
                                     auto Startup = GetFromOffset<UObject*>(BotData, InvOff);
                                     if (Startup)
-                                        if (auto ItemsOff = Startup->GetOffset("Items"); ItemsOff != uint32(-1))
-                                        {
-                                            auto& Items = GetFromOffset<TArray<UFortItemDefinition*>>(Startup, ItemsOff);
-                                            printf("[Syndicate][AITest] botdata inv items=%d\n", Items.Num());
-                                            for (int I = 0; I < Items.Num() && I < 12; ++I)
-                                                printf("[Syndicate][AITest] botdata item %s\n",
-                                                    Items[I] ? Items[I]->Name.ToString().c_str() : "null");
-                                        }
+                                    {
+                                        const auto Items = SyndicateStartupItems(Startup);
+                                        printf("[Syndicate][AITest] botdata inv items=%d\n", int(Items.size()));
+                                        for (size_t I = 0; I < Items.size() && I < 12; ++I)
+                                            printf("[Syndicate][AITest] botdata item %s\n", Items[I]->Name.ToString().c_str());
+                                    }
                                 }
                             }
                             // OGS gets its MANG spawn points from the level spawner actors. List
@@ -5948,7 +6092,7 @@ bool AFortGameMode::StartAircraftPhase(AFortGameMode* GameMode, char a2)
             Aircraft->FlightEndTime = Now + PassTime;
         // The storm forms as the bus sets off, not two minutes after the drop (set again when the drop zone is left,
         // in case the game resets it there).
-        if (GameState->HasSafeZonesStartTime())
+        if (GameState->HasSafeZonesStartTime() && !SyndicateEventStormOff) // no storm for an event
             GameState->SafeZonesStartTime = Now;
         // 1.7.2 only forms the storm once the match is in its storm phase, which the game enters when the drop zone
         // ends (so the storm came in as the bus left). Enter it now: the storm forms while the bus is still flying.
@@ -6036,7 +6180,7 @@ void AFortGameMode::OnAircraftExitedDropZone_(UObject* Context, FFrame& Stack)
 
     // Late game: the game sets the storm to form a while after the drop; form it now (the circle then jumps
     // straight to the late-game phase in HandlePostSafeZonePhaseChanged).
-    if (FConfiguration::bLateGame && GameState->HasSafeZonesStartTime())
+    if (FConfiguration::bLateGame && GameState->HasSafeZonesStartTime() && !SyndicateEventStormOff)
     {
         float Now = (float)UGameplayStatics::GetTimeSeconds(UWorld::GetWorld());
         const float Was = GameState->SafeZonesStartTime;

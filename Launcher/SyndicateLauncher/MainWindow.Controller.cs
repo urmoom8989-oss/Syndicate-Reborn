@@ -400,7 +400,7 @@ public partial class MainWindow
     {
         if (PadRoot() != ContentHost) return;
         if (_model.IsPlayScreen) Run(_model.PlayBrowserCommand);
-        else if (_model.IsHomeScreen || _model.IsSeasonScreen) Run(_model.PlayCommand);
+        else if (_model.IsHomeScreen || _model.IsSeasonScreen || _model.IsProfileScreen) Run(_model.PlayCommand);
     }
 
     private void PadSettings()
@@ -450,6 +450,8 @@ public partial class MainWindow
                 (() => _model.IsHomeScreen || _model.IsChapterScreen || _model.IsSeasonScreen, _model.HomeCommand),
                 (() => _model.IsPlayScreen, _model.OpenPlayCommand),
             };
+            // The classic launcher look has a Profile tab (the Syndicate layout shows that hub on Home).
+            if (_model.Themes.OgLauncher) screens.Add((() => _model.IsProfileScreen, _model.OpenProfileCommand));
             if (StudioNavButton.Visibility == Visibility.Visible) screens.Add((() => _model.IsStudioScreen, _model.OpenStudioScreenCommand));
             screens.Add((() => _model.IsCreditsScreen, _model.OpenCreditsCommand));
             int at = Math.Max(0, screens.FindIndex(s => s.Showing()));
@@ -670,7 +672,7 @@ public partial class MainWindow
             where = "";
             hints.Add((new[] { "lb", "rb" }, "Screens"));
             if (_model.IsPlayScreen) { hints.Add((new[] { "dpad-left", "dpad-right" }, "Season")); hints.Add((new[] { "y" }, "Play")); }
-            else if (_model.IsHomeScreen || _model.IsSeasonScreen) hints.Add((new[] { "y" }, "Play"));
+            else if (_model.IsHomeScreen || _model.IsSeasonScreen || _model.IsProfileScreen) hints.Add((new[] { "y" }, "Play"));
             hints.Add((new[] { "a" }, "Select"));
             if (!_model.IsHomeScreen) hints.Add((new[] { "b" }, "Back"));
             hints.Add((new[] { "x" }, "Settings"));

@@ -46,6 +46,7 @@ public partial class MainWindow : Window
         // Discord status runs on its own background task and only reads files; it can't slow the launcher or a match.
         ContentRendered += (_, _) => _model.StartDiscordPresence();
         model.Themes.PropertyChanged += OnThemesPropertyChanged;
+        ApplyLauncherLook();
         ThemeService.Changed += OnThemeChanged;
         Closed += (_, _) => ThemeService.Changed -= OnThemeChanged;
         InputMods.Start();
@@ -287,9 +288,33 @@ public partial class MainWindow : Window
         if (NavLogoGlow is not null) NavLogoGlow.Color = ThemeService.Target.Accent;
     }
 
+    /// <summary>
+    /// The classic launcher look squares off the page panels and the window like the old game launcher; the
+    /// Syndicate layout keeps its rounded ones (PageCorner and WindowCorner in MainWindow.xaml).
+    /// </summary>
+    private void ApplyLauncherLook()
+    {
+        bool classic = _model.Themes.OgLauncher;
+        Resources["PageCorner"] = new CornerRadius(classic ? 2 : 12);
+        Resources["WindowCorner"] = new CornerRadius(classic ? 0 : 8);
+        // The rounded clip on the season browser follows its corner only when its size changes, so redo it now.
+        if (PlayShell is not null && PlayShell.ActualWidth > 0)
+        {
+            double radius = classic ? 2 : 12;
+            PlayShell.Clip = new RectangleGeometry(new Rect(0, 0, PlayShell.ActualWidth, PlayShell.ActualHeight), radius, radius);
+        }
+    }
+
     private void OnThemesPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(ThemesViewModel.IsEditorOpen) && _model.Themes.IsEditorOpen)
+        if (e.PropertyName == nameof(ThemesViewModel.OgLauncher))
+        {
+            ApplyLauncherLook();
+            // A Profile tab left open has no tab in the Syndicate layout; its hub is on Home there.
+            if (!_model.Themes.OgLauncher && _model.IsProfileScreen && _model.HomeCommand.CanExecute(null))
+                _model.HomeCommand.Execute(null);
+        }
+        else if (e.PropertyName == nameof(ThemesViewModel.IsEditorOpen) && _model.Themes.IsEditorOpen)
             Dispatcher.BeginInvoke(new Action(AnimateThemeEditor));
         else if (e.PropertyName == nameof(ThemesViewModel.HasCustomThemes))
             Dispatcher.BeginInvoke(new Action(() => AnimateThemeList(CustomThemeList, 0)),
@@ -346,7 +371,7 @@ public partial class MainWindow : Window
             Dispatcher.BeginInvoke(new Action(() =>
             {
                 AnimateScreenIn();
-                if (_model.IsHomeScreen) AnimateChapterCards();
+                if (_model.IsHomeScreen || _model.IsProfileScreen) AnimateChapterCards();
                 if (_model.IsStudioScreen) AnimateStudioPage();
             }), System.Windows.Threading.DispatcherPriority.Loaded);
         }
@@ -758,6 +783,14 @@ public partial class MainWindow : Window
     {
         ChapterDrop.IsChecked = false;
         ChapterPageDrop.IsChecked = false;
+    }
+
+    /// <summary>Both chapters share the season grid, so it scrolls to the season that gets highlighted (a Chapter 2
+    /// card opened from Home can be below the fold).</summary>
+    private void SeasonGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox list && list.SelectedItem is { } item)
+            Dispatcher.BeginInvoke(new Action(() => list.ScrollIntoView(item)), System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     /// <summary>

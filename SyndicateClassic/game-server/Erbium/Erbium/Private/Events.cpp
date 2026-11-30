@@ -27,9 +27,12 @@ const FEvent* Events::Current()
 	return Best;
 }
 
+extern void SyndicateEventStormGone(); // FortGameMode.cpp: no storm once an event starts
+
 void Events::StartEvent()
 {
 	if (VersionInfo.FortniteVersion < 4.4) return; // no other events from what i know of?
+	SyndicateEventStormGone();
 
 	auto GameMode = (AFortGameMode*)UWorld::GetWorld()->AuthorityGameMode;
     auto Playlist = VersionInfo.FortniteVersion >= 3.5 && GameMode->HasWarmupRequiredPlayerCount() ? (GameMode->GameState->HasCurrentPlaylistInfo() ? GameMode->GameState->CurrentPlaylistInfo.BasePlaylist : GameMode->GameState->CurrentPlaylistData) : nullptr;

@@ -1,6 +1,7 @@
 import express from "express";
 import {clientBuild} from "../Utils/syndicateBuild.js";
-import {modeImage,modeImages} from "../Utils/syndicateSeasonModes.js";
+import {modeImage,modeImages,liveTileMode,tilePlaylist} from "../Utils/syndicateSeasonModes.js";
+import {liveEventFor} from "../Utils/syndicateLiveEvent.js";
 import {customNews,customTournaments,newsImageFile} from "../Utils/syndicateNewsSettings.js";
 import fs from "fs";
 import path from "path";
@@ -102,11 +103,17 @@ app.get("/content/api/pages/*", async (req, res) => {
   // https link on an Epic content host instead. It never leaves the PC: the game's redirect (cobalt) sends every
   // *.ol.epicgames.com request to this backend, path kept, as it does for these content pages themselves.
   const pictures=modeImages(clientBuild(req.headers['user-agent']));
+  // A live event's tile carries the event's name (display_name/description; the game reads them on Seasons 8 and
+  // later, which have this tile info). SyndicateClient.dll renames the playlist too (lobby-names.txt), for the
+  // older seasons.
+  const liveBuild=clientBuild(req.headers['user-agent']);
+  const live=liveEventFor(liveBuild);
+  const liveTile=live&&live.name?{playlist:tilePlaylist(liveBuild,liveTileMode(liveBuild,live)),name:live.name}:null;
   const EPIC_HOST_PICTURES=new Set(['5.10']);
   const pictureLink=(base,build,p)=>{let stamp=0;try{stamp=Math.round(fs.statSync(p.file).mtimeMs);}catch{}
     if(EPIC_HOST_PICTURES.has(build))base='https://fortnitecontent-website-prod07.ol.epicgames.com';
     return `${base}/syndicate/modeimage/${encodeURIComponent(build)}/${p.mode}${path.extname(p.file).toLowerCase()}?v=${stamp}`;};
-  if(!pictures.length)return res.json(Contentpages);
+  if(!pictures.length&&!liveTile?.playlist)return res.json(Contentpages);
   const tileHost=String(req.socket.localAddress||'127.0.0.1').replace(/^::ffff:/,'');
   const tileBase='http://'+(tileHost.includes(':')?'['+tileHost+']':tileHost)+':'+req.socket.localPort;
   // Seasons 8 to X show Arena as the event's tile, which takes its picture from the tournament display info.
@@ -124,6 +131,13 @@ app.get("/content/api/pages/*", async (req, res) => {
   const playlists=(info?.playlists||[]).filter(p=>!named.has(String(p.playlist_name).toLowerCase()));
   for(const p of pictures)
     playlists.push({image:pictureLink(base,tileBuild,p),playlist_name:p.playlist,hidden:false,special_border:'None',_type:'FortPlaylistInfo'});
+  if(liveTile?.playlist){
+    const at=playlists.findIndex(p=>String(p.playlist_name).toLowerCase()===liveTile.playlist.toLowerCase());
+    const entry=at>=0?{...playlists[at]}:{playlist_name:liveTile.playlist,hidden:false,special_border:'None',_type:'FortPlaylistInfo'};
+    entry.display_name=liveTile.name;
+    entry.description='Live event. Everyone is safe until it starts.';
+    if(at>=0)playlists[at]=entry;else playlists.push(entry);
+  }
   res.json({...Contentpages,tournamentinformation:{...Contentpages.tournamentinformation,tournament_info:{...Contentpages.tournamentinformation?.tournament_info,tournaments:tournamentList}},playlistinformation:{...Contentpages.playlistinformation,playlist_info:{...info,playlists}}});
 });
 

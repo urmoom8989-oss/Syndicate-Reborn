@@ -975,7 +975,7 @@ namespace SyndicateChallengeData
     static void Dump()
     {
         int Season = SeasonNumber(); if (VersionInfo.FortniteVersion == 1.72) Season = 0; // pre-season
-        if (Season < 0 || Season > 12) return; // 12 = Chapter 2 Season 2 (12.50 Dev Kit); 11 = Chapter 2 Season 1
+        if (Season < 0 || Season > 13) return; // 13 = Chapter 2 Season 3 (13.40); 12 = Chapter 2 Season 2 (12.50 Dev Kit); 11 = Chapter 2 Season 1
         // Pre-season and Season 1 export their cosmetics too (the backend shows only those in the
         // locker); they have no challenge data.
         DumpCosmetics(Season);

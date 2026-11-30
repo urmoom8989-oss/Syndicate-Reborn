@@ -289,16 +289,17 @@
             <Setter Property="ItemsPanel">
                 <Setter.Value>
                     <ItemsPanelTemplate>
-                        <UniformGrid Columns="4" />
+                        <UniformGrid Columns="5" />
                     </ItemsPanelTemplate>
                 </Setter.Value>
             </Setter>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBox">
+                        <!-- Chapter 1 and Chapter 2 share this grid, so it scrolls when they do not fit. -->
                         <ScrollViewer Focusable="False" CanContentScroll="False"
                                       HorizontalScrollBarVisibility="Disabled"
-                                      VerticalScrollBarVisibility="Disabled">
+                                      VerticalScrollBarVisibility="Auto">
                             <ItemsPresenter />
                         </ScrollViewer>
                     </ControlTemplate>
@@ -372,6 +373,14 @@
                                     <GradientStop Color="#E6000000" Offset="1" />
                                 </LinearGradientBrush>
                             </Border.Background>
+                        </Border>
+                        <!-- Chapter 2 seasons share the grid with Chapter 1: a blue top edge and a CHAPTER 2 pill. -->
+                        <Border Height="3" VerticalAlignment="Top" Background="#3B8EFF" IsHitTestVisible="False"
+                                Visibility="{Binding IsChapterTwo, Converter={StaticResource BoolToVis}}" />
+                        <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10,10,0,0" Padding="8,3"
+                                CornerRadius="9" Background="#3B8EFF" IsHitTestVisible="False"
+                                Visibility="{Binding IsChapterTwo, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding ChapterBadge}" FontSize="8" FontWeight="Bold" Foreground="#FFFFFF" />
                         </Border>
                         <StackPanel VerticalAlignment="Bottom" Margin="13,0,13,10">
                             <TextBlock Text="{Binding Label}" FontFamily="{StaticResource BurbankFont}"
@@ -586,12 +595,17 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <!-- ===== OG Fortnite Launcher (Themes) ===== -->
-        <!-- Text tab in the top bar; ui:Ui.Active underlines it with the success colour. -->
+        <!-- ===== Classic launcher look (Themes > Classic launcher look, the default) ===== -->
+        <!-- Page and window corners: the Syndicate layout's rounded panels; MainWindow.xaml.cs squares them off
+             (the old game launcher's flat panels) while the classic launcher look is on. -->
+        <CornerRadius x:Key="PageCorner">12</CornerRadius>
+        <CornerRadius x:Key="WindowCorner">8</CornerRadius>
+        <!-- Text tab in the top bar, like the old game launcher: grey capitals, the open one white with an accent
+             underline (green on the Classic Launcher palette); ui:Ui.Active marks the open one. -->
         <Style x:Key="OgTab" TargetType="Button">
-            <Setter Property="Foreground" Value="#9A9A9A" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
             <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
@@ -599,9 +613,9 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid x:Name="Root" Background="Transparent">
-                            <ContentPresenter Margin="12,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                            <Border x:Name="Line" Height="2" Margin="8,0" VerticalAlignment="Bottom"
-                                    Background="{DynamicResource SuccessBrush}" Opacity="0" />
+                            <ContentPresenter Margin="11,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            <Border x:Name="Line" Height="3" Margin="7,0" VerticalAlignment="Bottom"
+                                    Background="{DynamicResource AccentBrush}" Opacity="0" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -620,27 +634,28 @@
             </Setter>
         </Style>
 
-        <!-- The big flat Launch button; Tag="Cog" gives the darker settings segment beside it. -->
+        <!-- The big flat Launch button (the theme's Launch colour, white bold text); Tag="Cog" gives the darker
+             settings segment beside it. -->
         <Style x:Key="OgLaunchButton" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
-            <Setter Property="Foreground" Value="#0E2A1C" />
+            <Setter Property="Background" Value="{DynamicResource OgLaunchBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OnOgLaunchBrush}" />
             <Setter Property="FontFamily" Value="{StaticResource BodyFont}" />
             <Setter Property="FontSize" Value="20" />
-            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontWeight" Value="Bold" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border Background="{TemplateBinding Background}" />
-                            <Border x:Name="Shade" Background="#000000" Opacity="0" />
-                            <Border x:Name="Lift" Background="#FFFFFF" Opacity="0" />
+                            <Border Background="{TemplateBinding Background}" CornerRadius="2" />
+                            <Border x:Name="Shade" Background="#000000" Opacity="0" CornerRadius="2" />
+                            <Border x:Name="Lift" Background="#FFFFFF" Opacity="0" CornerRadius="2" />
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="Tag" Value="Cog">
-                                <Setter TargetName="Shade" Property="Opacity" Value="0.22" />
+                                <Setter TargetName="Shade" Property="Opacity" Value="0.18" />
                             </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Lift" Property="Opacity" Value="0.12" />
@@ -661,6 +676,42 @@
             </Setter>
         </Style>
 
+        <!-- Small square glyph button on the right of the top bar (build folder, settings), like the old launcher's
+             download and settings buttons. -->
+        <Style x:Key="OgIconButton" TargetType="Button">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+            <Setter Property="FontFamily" Value="{StaticResource IconFont}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="2" Background="{DynamicResource Tint_FF242424}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tint_FF2E2E2E}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tint_FF2E2E2E}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tint_FF1A1A1A}" />
+                            </Trigger>
+                            <Trigger Property="ui:Ui.Active" Value="True">
+                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Small white glyph link under "Visit Syndicate on". -->
         <Style x:Key="OgLinkButton" TargetType="Button">
             <Setter Property="Foreground" Value="#E6E6E6" />
@@ -727,7 +778,7 @@
     </Window.Resources>
 
     <Grid>
-        <Border CornerRadius="8" Background="{DynamicResource Tint_FF0C0C0C}" BorderBrush="#2AFFFFFF" BorderThickness="1">
+        <Border CornerRadius="{DynamicResource WindowCorner}" Background="{DynamicResource Tint_FF0C0C0C}" BorderBrush="#2AFFFFFF" BorderThickness="1">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <!-- OG Fortnite Launcher (Themes): the sidebar gives way to the tab bar along the top. -->
@@ -905,7 +956,7 @@
                                     <Setter Property="Height" Value="64" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Themes.OgLauncher}" Value="True">
-                                            <Setter Property="Height" Value="38" />
+                                            <Setter Property="Height" Value="44" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -915,77 +966,105 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- ======================= OG LAUNCHER TAB BAR ======================= -->
-                    <!-- Shown instead of the sidebar and title when Themes > OG Fortnite Launcher is on: a flat dark
-                         bar with the logo, text tabs (the open one underlined) and the window buttons on the right. -->
-                    <Grid Grid.Row="0" Background="{DynamicResource Tint_FF1E1E1E}" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
+                    <!-- ======================= CLASSIC LAUNCHER TAB BAR ======================= -->
+                    <!-- Shown instead of the sidebar and title in the classic launcher look (the default): a flat bar
+                         like the old game launcher, with the logo, text tabs (the open one underlined), the player
+                         menu, the offline switch, square build-folder and settings buttons and the window buttons. -->
+                    <Grid Grid.Row="0" Background="{DynamicResource Tint_FF101010}" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown"
                           Visibility="{Binding Themes.OgLauncher, Converter={StaticResource BoolToVis}}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom" Background="#14FFFFFF" />
-                        <Border Width="26" Height="26" Margin="10,0,14,0" CornerRadius="4" ClipToBounds="True"
-                                Background="{DynamicResource Tint_FF2D2D2D}" VerticalAlignment="Center">
-                            <Image Source="Assets/logo.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
-                        </Border>
+                        <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Bottom" Background="{DynamicResource Tint_FF0C0C0C}" />
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,10,0">
+                            <Border Width="28" Height="28" CornerRadius="3" ClipToBounds="True"
+                                    Background="{DynamicResource Tint_FF242424}" VerticalAlignment="Center">
+                                <Image Source="Assets/logo.png" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality" />
+                            </Border>
+                            <Border Width="1" Height="20" Background="{DynamicResource Tint_FF2E2E2E}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
                         <StackPanel Grid.Column="1" Orientation="Horizontal">
                             <Button Style="{StaticResource OgTab}" Content="HOME" ui:Ui.Active="{Binding IsHomeScreen}"
                                     Command="{Binding HomeCommand}" AutomationProperties.Name="Home" />
                             <Button Style="{StaticResource OgTab}" Content="PLAY" ui:Ui.Active="{Binding IsPlayScreen}"
-                                    Command="{Binding OpenPlayCommand}" AutomationProperties.Name="Play" />
+                                    Command="{Binding OpenPlayCommand}" ToolTip="Browse every season"
+                                    AutomationProperties.Name="Play" />
+                            <Button Style="{StaticResource OgTab}" Content="PROFILE" ui:Ui.Active="{Binding IsProfileScreen}"
+                                    Command="{Binding OpenProfileCommand}"
+                                    ToolTip="Your player hub: server status, Syndicate Rewards, V-Bucks, playtime, activity and achievements"
+                                    AutomationProperties.Name="Profile" />
                             <Button Style="{StaticResource OgTab}" Content="STUDIO" ui:Ui.Active="{Binding IsStudioScreen}"
                                     Command="{Binding OpenStudioScreenCommand}" AutomationProperties.Name="Studio"
+                                    ToolTip="Syndicate Studio: run a match server, see the island and edit the map live"
                                     Visibility="{Binding Visibility, ElementName=StudioNavButton}" />
                             <Button Style="{StaticResource OgTab}" Content="SETTINGS" ui:Ui.Active="{Binding IsSettingsOpen}"
                                     Command="{Binding ToggleSettingsCommand}" AutomationProperties.Name="Settings" />
                             <Button Style="{StaticResource OgTab}" Content="CREDITS" ui:Ui.Active="{Binding IsCreditsScreen}"
-                                    Command="{Binding OpenCreditsCommand}" AutomationProperties.Name="Credits" />
+                                    Command="{Binding OpenCreditsCommand}" ToolTip="Meet the people behind Syndicate"
+                                    AutomationProperties.Name="Credits" />
                             <Button Style="{StaticResource OgTab}" Content="PATCH NOTES" ui:Ui.Active="{Binding IsPatchNotesScreen}"
-                                    Command="{Binding OpenPatchNotesCommand}" AutomationProperties.Name="Patch Notes" />
+                                    Command="{Binding OpenPatchNotesCommand}" ToolTip="{Binding LauncherVersionText}"
+                                    AutomationProperties.Name="Patch Notes" />
                             <Button Style="{StaticResource OgTab}" Content="DISCORD"
-                                    Command="{Binding OpenCommunityCommand}" AutomationProperties.Name="Discord" />
+                                    Command="{Binding OpenCommunityCommand}" ToolTip="Join the Syndicate Discord"
+                                    AutomationProperties.Name="Discord" />
                             <Button Style="{StaticResource OgTab}" Content="SUPPORT"
-                                    Command="{Binding OpenSupportCommand}" AutomationProperties.Name="Support" />
+                                    Command="{Binding OpenSupportCommand}" ToolTip="Get support in the Syndicate Discord"
+                                    AutomationProperties.Name="Support" />
                             <Button Style="{StaticResource OgTab}" Content="DONATE"
-                                    Command="{Binding OpenDonateCommand}" AutomationProperties.Name="Donate" />
+                                    Command="{Binding OpenDonateCommand}" ToolTip="Support Syndicate on Buy Me a Coffee"
+                                    AutomationProperties.Name="Donate" />
                         </StackPanel>
                         <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
-                            <Button Background="Transparent" BorderThickness="0" Cursor="Hand" Margin="0,0,14,0" Padding="0"
+                            <!-- Player menu, like the old launcher's account button: status dot, name, arrow. -->
+                            <Button Cursor="Hand" Margin="0,0,8,0" Padding="0" Height="28"
                                     Command="{Binding OpenPlayerSelectCommand}" ToolTip="Choose player and profile picture"
                                     AutomationProperties.Name="Player profile" FocusVisualStyle="{x:Null}">
                                 <Button.Template>
                                     <ControlTemplate TargetType="Button">
-                                        <StackPanel Orientation="Horizontal" Background="Transparent">
-                                            <Ellipse x:Name="OgDot" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="OgName" Text="{Binding PlayerName}" FontSize="11" Foreground="#A8A8A8"
-                                                       Margin="7,0,0,0" VerticalAlignment="Center" MaxWidth="160" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="7" Foreground="#7A7A7A"
-                                                       Margin="6,1,0,0" VerticalAlignment="Center" />
-                                        </StackPanel>
+                                        <Border x:Name="Bd" CornerRadius="2" Padding="10,0" Background="{DynamicResource Tint_FF242424}">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Ellipse x:Name="OgDot" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="OgName" Text="{Binding PlayerName}" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource MutedTextBrush}"
+                                                           Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="120" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="&#xE70D;" FontFamily="{StaticResource IconFont}" FontSize="7"
+                                                           Foreground="{DynamicResource DimTextBrush}" Margin="8,1,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tint_FF2E2E2E}" />
                                                 <Setter TargetName="OgName" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Tint_FF2E2E2E}" />
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Button.Template>
                             </Button>
-                            <Button Style="{StaticResource OfflinePill}" Margin="0,0,12,0" AutomationProperties.Name="Offline mode" />
-                            <Border Width="1" Height="16" Background="#1FFFFFFF" Margin="0,0,8,0" VerticalAlignment="Center" />
+                            <Button Style="{StaticResource OfflinePill}" Margin="0,0,8,0" AutomationProperties.Name="Offline mode" />
+                            <Button Style="{StaticResource OgIconButton}" Content="&#xE8B7;" Margin="0,0,4,0"
+                                    Command="{Binding BrowseCommand}" ToolTip="Select your Fortnite build folder"
+                                    AutomationProperties.Name="Select build folder" />
+                            <Button Style="{StaticResource OgIconButton}" Content="&#xE713;" Margin="0,0,10,0"
+                                    ui:Ui.Active="{Binding IsSettingsOpen}"
+                                    Command="{Binding ToggleSettingsCommand}" ToolTip="Settings"
+                                    AutomationProperties.Name="Settings" />
                             <Border Visibility="{Binding Visibility, ElementName=DevBadge}" IsHitTestVisible="False"
                                     VerticalAlignment="Center" Margin="0,0,10,0" Padding="7,2" CornerRadius="3"
                                     Background="#33FFB020" BorderBrush="#FFB020" BorderThickness="1">
                                 <TextBlock Text="DEV" FontSize="9" FontWeight="Bold" Foreground="#FFC857" />
                             </Border>
-                            <Button Style="{StaticResource WindowButton}" Click="Minimize_Click" Height="26"
+                            <Button Style="{StaticResource WindowButton}" Click="Minimize_Click" Height="28"
                                     ToolTip="Minimize" AutomationProperties.Name="Minimize" Content="&#xE921;" />
-                            <Button Style="{StaticResource CloseWindowButton}" Click="Close_Click" Height="26" Margin="2,0,0,0"
+                            <Button Style="{StaticResource CloseWindowButton}" Click="Close_Click" Height="28" Margin="2,0,0,0"
                                     ToolTip="Close" AutomationProperties.Name="Close" Content="&#xE8BB;" />
                         </StackPanel>
                     </Grid>
-
                     <Grid Grid.Row="0" Background="Transparent" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                         <Grid.Style>
                             <Style TargetType="Grid">
@@ -1047,7 +1126,8 @@
 
                         <!-- ======================= HOME ======================= -->
                         <!-- Player hub, V-Bucks, Total Playtime, 7-Day Activity and Syndicate Achievements
-                             (Views/HomeView.xaml). Seasons are picked on the Play tab. -->
+                             (Views/HomeView.xaml). Seasons are picked on the Play tab. The classic launcher look shows
+                             it on the PROFILE tab instead. -->
                         <views:HomeView x:Name="HomeDashboard" Grid.Row="0" Grid.RowSpan="5">
                             <views:HomeView.Style>
                                 <Style TargetType="views:HomeView">
@@ -1059,16 +1139,21 @@
                                         <DataTrigger Binding="{Binding Themes.OgLauncher}" Value="True">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                         </DataTrigger>
+                                        <!-- The classic launcher look shows this hub on its PROFILE tab. -->
+                                        <DataTrigger Binding="{Binding IsProfileScreen}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </views:HomeView.Style>
                         </views:HomeView>
 
-                        <!-- ======================= OG LAUNCHER HOME ======================= -->
-                        <!-- Themes > OG Fortnite Launcher: the classic launcher home. A game panel on the left (title,
-                             welcome line, status, the big Launch button with a settings cog, community links), the
-                             season art filling the right, and three news-style cards on the strip below. -->
-                        <Grid Grid.Row="0" Grid.RowSpan="5" Margin="-18,-16,-18,-18" Background="{DynamicResource Tint_FF202020}">
+                        <!-- ======================= CLASSIC LAUNCHER HOME ======================= -->
+                        <!-- The classic launcher look's home, laid out like the old game launcher: a game panel on the
+                             left (title, welcome line, server and build status, the big Launch button with a settings
+                             cog, Syndicate Rewards and V-Bucks, community links), the season art filling the right, and
+                             a NEWS row of cards below. Every season is a click away on PLAY; the player hub is PROFILE. -->
+                        <Grid Grid.Row="0" Grid.RowSpan="5" Margin="-18,-16,-18,-18" Background="{DynamicResource Tint_FF0E0E0E}">
                             <Grid.Style>
                                 <Style TargetType="Grid">
                                     <Setter Property="Visibility" Value="Collapsed" />
@@ -1090,7 +1175,7 @@
 
                             <Grid Grid.Row="0">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="330" />
+                                    <ColumnDefinition Width="340" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
 
@@ -1109,32 +1194,39 @@
                                             </LinearGradientBrush>
                                         </Rectangle.Fill>
                                     </Rectangle>
-                                    <TextBlock Text="SYNDICATE" FontFamily="{StaticResource DisplayFont}" FontSize="46"
-                                               FontWeight="Bold" FontStyle="Italic" Foreground="#FFFFFF"
-                                               HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,10"
-                                               IsHitTestVisible="False">
-                                        <TextBlock.Effect>
-                                            <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="0" Opacity="0.75" />
-                                        </TextBlock.Effect>
-                                    </TextBlock>
+                                    <!-- The season the Launch button starts, named on the art like the old launcher's banner. -->
+                                    <StackPanel HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,24,12"
+                                                IsHitTestVisible="False">
+                                        <TextBlock Text="{Binding BuildEraText}" FontSize="10" FontWeight="Bold" Foreground="#E6FFFFFF"
+                                                   HorizontalAlignment="Right">
+                                            <TextBlock.Effect>
+                                                <DropShadowEffect Color="#000000" BlurRadius="10" ShadowDepth="0" Opacity="0.8" />
+                                            </TextBlock.Effect>
+                                        </TextBlock>
+                                        <TextBlock Text="SYNDICATE" FontFamily="{StaticResource DisplayFont}" FontSize="46"
+                                                   FontWeight="Bold" FontStyle="Italic" Foreground="#FFFFFF" HorizontalAlignment="Right">
+                                            <TextBlock.Effect>
+                                                <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="0" Opacity="0.75" />
+                                            </TextBlock.Effect>
+                                        </TextBlock>
+                                    </StackPanel>
                                 </Grid>
 
                                 <!-- Game panel -->
                                 <Grid Grid.Column="0" ClipToBounds="True">
-                                    <Image Source="{Binding ActiveSeasonArt}" Stretch="UniformToFill" Opacity="0.45"
+                                    <Image Source="{Binding ActiveSeasonArt}" Stretch="UniformToFill" Opacity="0.35"
                                            HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality" IsHitTestVisible="False" />
                                     <Rectangle IsHitTestVisible="False">
                                         <Rectangle.Fill>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                                 <GradientStop Color="{DynamicResource TintColor_E6151515}" Offset="0" />
-                                                <GradientStop Color="{DynamicResource TintColor_C4101010}" Offset="0.55" />
+                                                <GradientStop Color="{DynamicResource TintColor_E6101010}" Offset="0.55" />
                                                 <GradientStop Color="{DynamicResource TintColor_E6101010}" Offset="1" />
                                             </LinearGradientBrush>
                                         </Rectangle.Fill>
                                     </Rectangle>
-                                    <Rectangle Fill="{DynamicResource Accent_14}" IsHitTestVisible="False" />
 
-                                    <Grid Margin="38,62,38,22">
+                                    <Grid Margin="36,48,36,22">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
@@ -1144,17 +1236,43 @@
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
-                                        <TextBlock Text="Syndicate" FontSize="22" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
-                                        <TextBlock Grid.Row="1" Margin="0,12,0,0" FontSize="11" LineHeight="17" TextWrapping="Wrap"
-                                                   Foreground="#C9C9C9"
-                                                   Text="Welcome back! Pick a season on the Play tab, or launch straight into your current build." />
+                                        <TextBlock Text="Syndicate" FontSize="32" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                        <TextBlock Grid.Row="1" Margin="0,10,0,0" FontSize="11.5" LineHeight="18" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource MutedTextBrush}"
+                                                   Text="Welcome back! Every season from Chapter 1 and Chapter 2 is on the PLAY tab, or launch straight into your current build." />
 
-                                        <!-- Status line + selected build -->
-                                        <Grid Grid.Row="3" Margin="0,0,0,10">
+                                        <!-- SERVERS: the launch steps (server startup, Erbium, readiness), like the old launcher's server line. -->
+                                        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,0,0,6" ToolTip="{Binding ServerStatusText}">
+                                            <TextBlock Text="SERVERS: " FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                            <TextBlock Text="{Binding ServerStatusText}" FontSize="11" FontWeight="Bold" MaxWidth="200"
+                                                       TextTrimming="CharacterEllipsis">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ServerStatusState}" Value="Starting">
+                                                                <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding ServerStatusState}" Value="Ready">
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding ServerStatusState}" Value="Error">
+                                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </StackPanel>
+
+                                        <!-- Build status + selected build -->
+                                        <Grid Grid.Row="4" Margin="0,0,0,12">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                <TextBlock Text="BUILD: " FontSize="10.5" FontWeight="Bold" Foreground="#D6D6D6" />
-                                                <TextBlock Text="{Binding BuildStateLabel}" FontSize="10.5" FontWeight="Bold">
+                                                <TextBlock Text="BUILD: " FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                                <TextBlock Text="{Binding BuildStateLabel}" FontSize="11" FontWeight="Bold">
                                                     <TextBlock.Style>
                                                         <Style TargetType="TextBlock">
                                                             <Setter Property="Foreground" Value="{DynamicResource WarnBrush}" />
@@ -1172,10 +1290,11 @@
                                         </Grid>
 
                                         <!-- Launch + cog -->
-                                        <Grid Grid.Row="4" Height="56">
+                                        <Grid Grid.Row="5" Height="58">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="32" />
+                                                <ColumnDefinition Width="2" />
+                                                <ColumnDefinition Width="40" />
                                             </Grid.ColumnDefinitions>
                                             <Button Command="{Binding PlayCommand}" Content="Launch" ToolTip="{Binding PlayHint}"
                                                     ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Launch">
@@ -1202,19 +1321,44 @@
                                                     </Style>
                                                 </Button.Style>
                                             </Button>
-                                            <Button Grid.Column="1" Style="{StaticResource OgLaunchButton}" Tag="Cog"
+                                            <Button Grid.Column="2" Style="{StaticResource OgLaunchButton}" Tag="Cog"
                                                     Command="{Binding ToggleSettingsCommand}" ToolTip="Game settings"
                                                     AutomationProperties.Name="Game settings">
-                                                <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="13" />
+                                                <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="14" />
                                             </Button>
                                         </Grid>
-                                        <TextBlock Grid.Row="5" Text="{Binding StatusMessage}" Margin="0,8,0,0" TextWrapping="Wrap"
-                                                   FontSize="10" Foreground="#E8E9EC"
+                                        <TextBlock Grid.Row="6" Text="{Binding StatusMessage}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                                   FontSize="10" Foreground="{DynamicResource TextBrush}"
                                                    Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}" />
 
-                                        <Border Grid.Row="6" Height="1" Background="#26FFFFFF" Margin="0,22,0,14" />
-                                        <StackPanel Grid.Row="7">
-                                            <TextBlock Text="VISIT SYNDICATE ON:" FontSize="8.5" FontWeight="SemiBold" Foreground="#BDBDBD" />
+                                        <!-- Syndicate Rewards ($1 an elimination, $2 a Victory Royale) and V-Bucks; PROFILE has the full hub. -->
+                                        <Button Grid.Row="7" Margin="0,14,0,0" Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                Command="{Binding OpenProfileCommand}" HorizontalAlignment="Left"
+                                                ToolTip="Syndicate Rewards: $1 for every elimination and $2 for every Victory Royale (not while the Syndicate menu is on). Spend them on V-Bucks packs in the game's STORE tab."
+                                                AutomationProperties.Name="Syndicate Rewards and V-Bucks, open profile">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                                                        <TextBlock Text="REWARDS: " FontSize="11" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
+                                                        <TextBlock Text="{Binding Home.RewardsBalanceText}" FontSize="11" FontWeight="Bold"
+                                                                   Foreground="{DynamicResource SuccessBrush}" />
+                                                        <TextBlock Text="V-BUCKS: " FontSize="11" FontWeight="Bold" Margin="16,0,0,0"
+                                                                   Foreground="{DynamicResource TextBrush}" />
+                                                        <TextBlock x:Name="Vb" Text="{Binding Home.VBucksText}" FontSize="11" FontWeight="Bold"
+                                                                   Foreground="{DynamicResource MutedTextBrush}" />
+                                                    </StackPanel>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="Vb" Property="Foreground" Value="{DynamicResource TextBrush}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+
+                                        <Border Grid.Row="8" Height="1" Background="{DynamicResource Tint_FF2E2E2E}" Margin="0,18,0,14" />
+                                        <StackPanel Grid.Row="9">
+                                            <TextBlock Text="VISIT SYNDICATE ON:" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}" />
                                             <StackPanel Orientation="Horizontal" Margin="0,9,0,0">
                                                 <Button Style="{StaticResource OgLinkButton}" Content="&#xE8BD;" ToolTip="Discord"
                                                         Command="{Binding OpenCommunityCommand}" AutomationProperties.Name="Discord" />
@@ -1224,46 +1368,59 @@
                                                         Command="{Binding OpenDonateCommand}" AutomationProperties.Name="Donate" />
                                                 <Button Style="{StaticResource OgLinkButton}" Content="&#xE716;" ToolTip="Credits"
                                                         Command="{Binding OpenCreditsCommand}" AutomationProperties.Name="Credits" />
+                                                <Button Style="{StaticResource OgLinkButton}" Content="&#xE8A5;" ToolTip="Patch notes"
+                                                        Command="{Binding OpenPatchNotesCommand}" AutomationProperties.Name="Patch notes" />
                                             </StackPanel>
                                         </StackPanel>
                                     </Grid>
                                 </Grid>
                             </Grid>
 
-                            <!-- News strip -->
-                            <Grid Grid.Row="1" Height="178" HorizontalAlignment="Center" Margin="0,18,0,26">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="280" />
-                                    <ColumnDefinition Width="18" />
-                                    <ColumnDefinition Width="280" />
-                                    <ColumnDefinition Width="18" />
-                                    <ColumnDefinition Width="280" />
-                                </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Style="{StaticResource OgNewsCard}" Content="CHAPTER 1 - ALL SEASONS" Tag="Read More"
-                                        Command="{Binding OpenChapterCommand}" CommandParameter="1" AutomationProperties.Name="Chapter 1">
-                                    <Button.Background>
-                                        <ImageBrush ImageSource="Assets/chapter-1-bg.png" Stretch="UniformToFill" />
-                                    </Button.Background>
-                                </Button>
-                                <Button Grid.Column="2" Style="{StaticResource OgNewsCard}" Content="CHAPTER 2 - SEASONS 1 AND 2" Tag="Read More"
-                                        Command="{Binding OpenChapterCommand}" CommandParameter="2" AutomationProperties.Name="Chapter 2">
-                                    <Button.Background>
-                                        <ImageBrush ImageSource="Assets/chapter-2-bg.png" Stretch="UniformToFill" />
-                                    </Button.Background>
-                                </Button>
-                                <Button Grid.Column="4" Style="{StaticResource OgNewsCard}" Content="JOIN THE SYNDICATE DISCORD" Tag="Visit Now"
-                                        Command="{Binding OpenCommunityCommand}" AutomationProperties.Name="Discord">
-                                    <Button.Background>
-                                        <ImageBrush ImageSource="Assets/og-card.png" Stretch="UniformToFill" />
-                                    </Button.Background>
-                                </Button>
-                            </Grid>
+                            <!-- NEWS: the old launcher's header with a rule, then the cards. -->
+                            <StackPanel Grid.Row="1" Width="876" HorizontalAlignment="Center" Margin="0,16,0,22">
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="NEWS" FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextBrush}"
+                                               VerticalAlignment="Center" />
+                                    <Border Grid.Column="1" Height="1" Margin="14,1,0,0" VerticalAlignment="Center"
+                                            Background="{DynamicResource Tint_FF2E2E2E}" />
+                                </Grid>
+                                <Grid Height="170">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="280" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="280" />
+                                        <ColumnDefinition Width="18" />
+                                        <ColumnDefinition Width="280" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Style="{StaticResource OgNewsCard}" Content="CHAPTER 1 - ALL SEASONS" Tag="Read More"
+                                            Command="{Binding OpenChapterCommand}" CommandParameter="1" AutomationProperties.Name="Chapter 1">
+                                        <Button.Background>
+                                            <ImageBrush ImageSource="Assets/chapter-1-bg.png" Stretch="UniformToFill" />
+                                        </Button.Background>
+                                    </Button>
+                                    <Button Grid.Column="2" Style="{StaticResource OgNewsCard}" Content="CHAPTER 2 - SEASONS 1 TO 3" Tag="Read More"
+                                            Command="{Binding OpenChapterCommand}" CommandParameter="2" AutomationProperties.Name="Chapter 2">
+                                        <Button.Background>
+                                            <ImageBrush ImageSource="Assets/chapter-2-bg.png" Stretch="UniformToFill" />
+                                        </Button.Background>
+                                    </Button>
+                                    <Button Grid.Column="4" Style="{StaticResource OgNewsCard}" Content="JOIN THE SYNDICATE DISCORD" Tag="Visit Now"
+                                            Command="{Binding OpenCommunityCommand}" AutomationProperties.Name="Discord">
+                                        <Button.Background>
+                                            <ImageBrush ImageSource="Assets/og-card.png" Stretch="UniformToFill" />
+                                        </Button.Background>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
                         </Grid>
-
                         <!-- ======================= PLAY / SEASON BROWSER ======================= -->
                         <Grid x:Name="PlayScreen" Grid.Row="0" Grid.RowSpan="5"
                               Visibility="{Binding IsPlayScreen, Converter={StaticResource BoolToVis}}">
-                            <Border x:Name="PlayShell" CornerRadius="12" BorderBrush="#24FFFFFF" BorderThickness="1"
+                            <Border x:Name="PlayShell" CornerRadius="{DynamicResource PageCorner}" BorderBrush="#24FFFFFF" BorderThickness="1"
                                     ClipToBounds="True" SizeChanged="RoundedClip_SizeChanged">
                                 <Border.Background>
                                     <ImageBrush ImageSource="Assets/ice-bg.jpg" Stretch="UniformToFill" Opacity="0.42" />
@@ -1300,10 +1457,13 @@
                                                            Foreground="{DynamicResource TextBrush}" Margin="0,1,0,0" />
                                             </StackPanel>
 
+                                            <!-- Chapter 1 and Chapter 2 share the one row below; this names the chapter of the
+                                                 season in the middle and jumps to the other one. -->
                                             <ToggleButton x:Name="ChapterDrop" HorizontalAlignment="Right"
                                                           VerticalAlignment="Bottom" Height="42" Padding="16,0"
                                                           Cursor="Hand" FocusVisualStyle="{x:Null}"
-                                                          AutomationProperties.Name="Choose chapter">
+                                                          ToolTip="Jump to a chapter"
+                                                          AutomationProperties.Name="Jump to chapter">
                                                 <ToggleButton.Template>
                                                     <ControlTemplate TargetType="ToggleButton">
                                                         <Border x:Name="Bd" CornerRadius="21" Background="{DynamicResource Tint_8C141414}"
@@ -1543,7 +1703,7 @@
                         <!-- ======================= CHAPTER PAGE ======================= -->
                         <Grid Grid.Row="0" Grid.RowSpan="5"
                               Visibility="{Binding IsChapterScreen, Converter={StaticResource BoolToVis}}">
-                            <Border CornerRadius="12" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True">
+                            <Border CornerRadius="{DynamicResource PageCorner}" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True">
                                 <Border.Background>
                                     <ImageBrush ImageSource="Assets/ice-bg.jpg" Stretch="UniformToFill" Opacity="0.38" />
                                 </Border.Background>
@@ -1702,6 +1862,7 @@
                                                  SelectedItem="{Binding SelectedSeason, Mode=TwoWay}"
                                                  ItemContainerStyle="{StaticResource SeasonGridItem}"
                                                  ItemTemplate="{StaticResource SeasonGridCard}"
+                                                 SelectionChanged="SeasonGrid_SelectionChanged"
                                                  AutomationProperties.Name="Seasons"
                                                  AutomationProperties.AutomationId="ChapterSeasonGrid"
                                                  AutomationProperties.HelpText="Select a season, then continue." />
@@ -1775,7 +1936,7 @@
                         <!-- ======================= SEASON PAGE ======================= -->
                         <Grid Grid.Row="0" Grid.RowSpan="5"
                               Visibility="{Binding IsSeasonScreen, Converter={StaticResource BoolToVis}}">
-                            <Border CornerRadius="12" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True">
+                            <Border CornerRadius="{DynamicResource PageCorner}" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True">
                                 <Border.Background>
                                     <ImageBrush ImageSource="Assets/ice-bg.jpg" Stretch="UniformToFill" Opacity="0.5" />
                                 </Border.Background>
@@ -1992,7 +2153,7 @@
                         <Grid Grid.Row="0" Grid.RowSpan="5"
                               Visibility="{Binding IsStudioScreen, Converter={StaticResource BoolToVis}}"
                               AutomationProperties.Name="Studio">
-                            <Border CornerRadius="12" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True"
+                            <Border CornerRadius="{DynamicResource PageCorner}" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True"
                                     Background="{DynamicResource Tint_FF0C0C0C}">
                                 <Grid>
                                     <Image Source="Assets/studio-keyart.jpg" Stretch="UniformToFill"
@@ -2136,7 +2297,7 @@
                                     <Setter Property="Margin" Value="42,9,0,9" />
                                 </Style>
                             </Grid.Resources>
-                            <Border CornerRadius="12" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True">
+                            <Border CornerRadius="{DynamicResource PageCorner}" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True">
                                 <Border.Background>
                                     <ImageBrush ImageSource="Assets/ice-bg.jpg" Stretch="UniformToFill" Opacity="0.24" />
                                 </Border.Background>
@@ -2506,7 +2667,7 @@
                                 </DataTemplate>
                             </Grid.Resources>
                             <!-- Solid page: the launcher's animated stars must not show through the text. -->
-                            <Border CornerRadius="12" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True"
+                            <Border CornerRadius="{DynamicResource PageCorner}" BorderBrush="#24FFFFFF" BorderThickness="1" ClipToBounds="True"
                                     Background="{DynamicResource Tint_FF0C0C0C}">
                                 <Grid>
                                     <Rectangle IsHitTestVisible="False">
@@ -2675,7 +2836,7 @@
                         <!-- ======================= SETTINGS PAGE ======================= -->
                         <Grid x:Name="SettingsRoot" Grid.Row="0" Grid.RowSpan="5"
                               Visibility="{Binding IsSettingsOpen, Converter={StaticResource BoolToVis}}">
-                            <Border Background="{DynamicResource Tint_C4080808}" CornerRadius="12">
+                            <Border Background="{DynamicResource Tint_C4080808}" CornerRadius="{DynamicResource PageCorner}">
                                 <Border.InputBindings>
                                     <MouseBinding Gesture="LeftClick" Command="{Binding CloseSettingsCommand}" />
                                 </Border.InputBindings>
@@ -4845,10 +5006,10 @@
                                                                     </StackPanel>
                                                                 </CheckBox>
                                                                 <CheckBox Style="{StaticResource SwitchToggle}" IsChecked="{Binding OgLauncher}" Margin="0,14,0,0"
-                                                                          AutomationProperties.Name="OG Fortnite Launcher">
+                                                                          AutomationProperties.Name="Classic launcher look">
                                                                     <StackPanel>
-                                                                        <TextBlock Text="OG Fortnite Launcher" Style="{StaticResource ThemesFieldLabel}" />
-                                                                        <TextBlock Text="Top tabs, a big Launch button and news cards, like the 2017 launcher." Style="{StaticResource ThemesHint}" Margin="0,2,0,0" />
+                                                                        <TextBlock Text="Classic launcher look" Style="{StaticResource ThemesFieldLabel}" />
+                                                                        <TextBlock Text="Top tabs, flat panels, a big Launch button and news, like the old game launcher. Off brings back the Syndicate sidebar." Style="{StaticResource ThemesHint}" Margin="0,2,0,0" TextWrapping="Wrap" />
                                                                     </StackPanel>
                                                                 </CheckBox>
                                                             </StackPanel>

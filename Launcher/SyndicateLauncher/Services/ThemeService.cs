@@ -145,6 +145,9 @@ public static class ThemeService
         Set(res, "AccentGradient", Gradient(new Point(0, 0), new Point(1, 1),
             ThemeColor.Mix(accent, Colors.White, 0.18), ThemeColor.Mix(accent, accent2, 0.8)));
         Set(res, "LaunchGradient", Gradient(new Point(0, 0), new Point(0, 1), p.LaunchStart, p.LaunchEnd));
+        // The classic launcher's flat Launch button: white text like the old launcher, dark on very bright buttons.
+        Set(res, "OgLaunchBrush", Solid(p.LaunchStart));
+        Set(res, "OnOgLaunchBrush", Solid(ThemeColor.Luminance(p.LaunchStart) > 200 ? Color.FromRgb(0x14, 0x14, 0x16) : Colors.White));
         Set(res, "PanelGradient", Gradient(new Point(0, 0), new Point(1, 1), Tint(p, 0x1B, 0xFF), Tint(p, 0x13, 0xFF)));
         // Extras the Themes page and effects use.
         Set(res, "Accent2Brush", Solid(accent2));

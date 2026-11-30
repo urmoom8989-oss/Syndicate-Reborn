@@ -95,6 +95,10 @@ public static class SeasonModes
     private static readonly HashSet<string> KnownBuilds = new(StringComparer.OrdinalIgnoreCase)
         { "1.7.2", "1.8.2", "1.11", "2.5", "3.5.1", "4.5", "5.10", "6.20", "7.40", "8.50", "9.40", "10.31", "10.40", "11.00", "12.50", "13.40" };
 
+    /// <summary>Builds whose game files have no Save the World zone maps: 13.40's match server could not open the
+    /// mission's zone ("The map '/Game/Maps/Zones/Zone_Onboarding_Forest_a' does not exist") and timed out
+    /// ([HOST-ISLAND-02]), so Save the World is not offered there. Same list as NO_STW in the backend.</summary>
+    private static readonly HashSet<string> NoSaveTheWorld = new(StringComparer.OrdinalIgnoreCase) { "13.40" };
     private static readonly object Gate = new();
     private static Dictionary<string, List<string>> _saved = new(StringComparer.OrdinalIgnoreCase);
     private static Dictionary<string, SeasonLayout> _layouts = new(StringComparer.OrdinalIgnoreCase);
@@ -111,7 +115,7 @@ public static class SeasonModes
                 && !(NotInFiles.TryGetValue(build!, out var missing) && Array.IndexOf(missing, mode) >= 0)) list.Add(mode);
         if (PlaygroundBuilds.Contains(build!)) list.Add("playground");
         if (CreativeBuilds.Contains(build!)) list.Add("creative");
-        list.Add("stw");
+        if (!NoSaveTheWorld.Contains(build!)) list.Add("stw");
         return list;
     }
 

@@ -89,5 +89,13 @@
     <SolidColorBrush x:Key="Tint_FF1B1B1B" Color="#FF1B1B1B" />
     <SolidColorBrush x:Key="Tint_FF1E1E1E" Color="#FF1E1E1E" />
     <SolidColorBrush x:Key="Tint_FF202020" Color="#FF202020" />
+    <!-- Classic launcher shell: the top bar, its square icon buttons and the hairlines between sections. -->
+    <SolidColorBrush x:Key="Tint_FF101010" Color="#FF101010" />
+    <SolidColorBrush x:Key="Tint_FF121212" Color="#FF121212" />
+    <SolidColorBrush x:Key="Tint_FF1A1A1A" Color="#FF1A1A1A" />
+    <SolidColorBrush x:Key="Tint_FF242424" Color="#FF242424" />
+    <SolidColorBrush x:Key="Tint_FF2E2E2E" Color="#FF2E2E2E" />
+    <SolidColorBrush x:Key="Tint_FF383838" Color="#FF383838" />
+    <SolidColorBrush x:Key="Tint_F21A1A1A" Color="#F21A1A1A" />
     <SolidColorBrush x:Key="Tint_FF2D2D2D" Color="#FF2D2D2D" />
 </ResourceDictionary>

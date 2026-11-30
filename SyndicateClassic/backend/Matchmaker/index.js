@@ -27,6 +27,9 @@ wss.on('connection', async (ws,request) => {
     const ticket=playlists.readTicket(id);
     if(!ticket){ws.close(1008,'A playlist matchmaking ticket is required');return;}
     let played=false,waited=false;
+    // Season X (playlists.queueDelay): the earliest the match is handed out, and the one wait the queue shows.
+    const joinAt=Date.now()+playlists.queueDelay(ticket.build||'4.5');
+    let shownWait=null;
     if (ws.protocol.toLowerCase().includes("xmpp")) {
         return ws.close();
     }
@@ -74,12 +77,20 @@ wss.on('connection', async (ws,request) => {
                 "ticketId": ticketId,
                 "queuedPlayers": 0,
                 // How long the match server still needs to load (playlists.estimateWait), not always 0.
-                "estimatedWaitSec": playlists.estimateWait(ticket.id),
+                "estimatedWaitSec": queueWait(),
                 "status": {},
                 "state": "Queued"
             },
             "name": "StatusUpdate"
         }));
+    }
+
+    // How long the match server still needs (playlists.estimateWait); on Season X one number for the whole queue,
+    // at least the time until joinAt.
+    function queueWait(){
+        if(joinAt<=Date.now()+50&&shownWait===null)return playlists.estimateWait(ticket.id);
+        if(shownWait===null)shownWait=Math.max(playlists.estimateWait(ticket.id),Math.ceil((joinAt-Date.now())/1000));
+        return shownWait;
     }
 
     // A first start can take several minutes while antivirus scans the game (launcher retries once).
@@ -90,6 +101,7 @@ wss.on('connection', async (ws,request) => {
         if(Date.now()>deadline){ws.close(1013,'Match server not ready; please retry');return;}
         // Polled every 250 ms (was 500), so a match that finishes loading while the player waits is joined at once.
         if(!await playlists.ticketReady(ticket.id)){waited=true;Queued();timers.push(setTimeout(WaitForHost,250));return;}
+        if(Date.now()<joinAt){timers.push(setTimeout(WaitForHost,Math.min(250,joinAt-Date.now())));return;}
         if(waited&&!ticket.host){waited=false;playlists.noteServerReady(ticket.build||'4.5');}
         SessionAssignment();timers.push(setTimeout(Join,150));
     }

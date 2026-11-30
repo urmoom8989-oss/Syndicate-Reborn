@@ -71,6 +71,10 @@ public sealed class SeasonInfo
     public Point WheelImageFocus { get; init; } = new(0.5, 0.5);
 
     public string ChapterText => $"CHAPTER {ChapterNumber}";
+    /// <summary>Chapter 1 and Chapter 2 seasons share one row in the season browser and the season grid; Chapter 2's
+    /// cards carry a badge so its "SEASON 1" is never mistaken for Chapter 1's.</summary>
+    public bool IsChapterTwo => ChapterNumber == 2;
+    public string ChapterBadge => ChapterNumber == 2 ? "CHAPTER 2" : "";
     public string ReleaseLabel => IsReleased ? "AVAILABLE" : "NOT RELEASED";
     public string AvailabilityNote => IsReleased
         ? $"{Name} is available to play."
@@ -155,6 +159,9 @@ public static class SeasonCatalog
         },
         _ => ""
     };
+
+    /// <summary>Every season in one row: Chapter 1 (Season 0 to X), then Chapter 2.</summary>
+    public static IReadOnlyList<SeasonInfo> AllSeasons { get; } = ChapterOneSeasons.Concat(ChapterTwoSeasons).ToArray();
 
     public static IReadOnlyList<SeasonInfo> GetSeasons(int chapterNumber) =>
         chapterNumber == 1 ? ChapterOneSeasons :

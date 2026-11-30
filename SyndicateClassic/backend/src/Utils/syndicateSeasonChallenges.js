@@ -1,4 +1,5 @@
-// Syndicate: Battle Pass challenges for Seasons 2, 3 and 6-X (Season 4 and 5 keep their own modules).
+// Syndicate: Battle Pass challenges for Seasons 2, 3 and 6 to Chapter 2 Season 3 (13) (Season 4 and 5 keep their own
+// modules).
 // The game server exports each build's own challenge data (schedules -> bundles -> quests ->
 // objectives with their native stat rows) to Runtime/Server/challenge-data/season-N.json, and
 // streams the player's native stat events ("stats" events). Objectives progress here exactly
@@ -24,7 +25,7 @@ function totalSeasonXp(a, season) {
   for (const row of seasonXpTable(season)) if (row.Level >= 1 && row.Level < level) total += Number(row.XpToNextLevel) || 0;
   return total;
 }
-export const challengeSeasons = new Set([2, 3, 6, 7, 8, 9, 10, 11, 12]);
+export const challengeSeasons = new Set([2, 3, 6, 7, 8, 9, 10, 11, 12, 13]);
 const cache = new Map();
 const epoch = '2018-01-01T00:00:00.000Z';
 

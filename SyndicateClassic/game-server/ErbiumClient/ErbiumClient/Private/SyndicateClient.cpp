@@ -3144,21 +3144,26 @@ namespace {
         return V > 4.4 && V < 4.6 ? Season4 : V > 5.0 && V < 5.2 ? Season5 : None;
     }
     // A new FText for Text, in Out (0x18 bytes, FText's size on these builds). The text belongs to whoever gets Out.
+    // RemadeTextWhy says why the last one could not be made (for the log).
+    const char* RemadeTextWhy = "";
     bool RemadeText(const wchar_t* Text, uint8* Out) {
         static LibFunction Fn; if (!Fn) Fn = FindLibFunction("KismetTextLibrary", "Conv_StringToText");
-        if (!Fn) return false;
+        if (!Fn) { RemadeTextWhy = "KismetTextLibrary.Conv_StringToText not found"; return false; }
         static int32 InOff = -2, RetOff = -1; static uint32 Size = 0;
         if (InOff == -2) {
             InOff = -1; auto P = Fn.Fn->GetParamsNamed(); Size = uint32(P.Size);
             for (auto& M : P.NameOffsetMap) { if (M.Name == "InString") InOff = int32(M.Offset); else if (M.Name == "ReturnValue") RetOff = int32(M.Offset); }
+            char Line[160]; snprintf(Line, sizeof(Line), "lobby tiles: Conv_StringToText InString @%d, ReturnValue @%d, %u bytes", InOff, RetOff, Size); Log(Line);
         }
-        if (InOff < 0 || RetOff < 0 || Size > 128 || uint32(RetOff) + 0x18 > Size) return false;
+        if (InOff < 0 || RetOff < 0 || Size > 128 || uint32(RetOff) + 0x18 > Size) { RemadeTextWhy = "unexpected Conv_StringToText parameters"; return false; }
         alignas(16) uint8 Buf[128]{};
         struct RawString { const wchar_t* Data; int32 Num; int32 Max; } Str{ Text, int32(wcslen(Text) + 1), int32(wcslen(Text) + 1) };
         memcpy(Buf + InOff, &Str, sizeof(Str));
-        if (!Fn.Call(Buf)) return false;
+        if (!Fn.Call(Buf)) { RemadeTextWhy = "KismetTextLibrary's default object not found"; return false; }
         memcpy(Out, Buf + RetOff, 0x18);
-        return *(void**)Out != nullptr;
+        if (*(void**)Out == nullptr) { RemadeTextWhy = "Conv_StringToText gave an empty text"; return false; }
+        RemadeTextWhy = "";
+        return true;
     }
     // Season 4's second lobby row: its PlaylistOverrides have no row, so the mode screen puts a playlist in the
     // limited-time row by the playlist's own bLimitedTimeMode. lobby-rows-4.5.txt in the ProjectTilted folder (the
@@ -3278,7 +3283,8 @@ namespace {
                 const bool Named = NameOff != uint32(-1) && RemadeText(R.Name, Text);
                 if (Named) memcpy((uint8*)Playlist + NameOff, Text, sizeof(Text));
                 if (AboutOff != uint32(-1) && RemadeText(R.About, Text)) memcpy((uint8*)Playlist + AboutOff, Text, sizeof(Text));
-                snprintf(Line, sizeof(Line), "remade modes: %s %s %ls", R.Playlist, Named ? "now reads" : "could not be renamed to", R.Name);
+                snprintf(Line, sizeof(Line), "remade modes: %s %s %ls%s%s", R.Playlist, Named ? "now reads" : "could not be renamed to", R.Name,
+                Named ? "" : " - ", Named ? "" : (NameOff == uint32(-1) ? "the playlist has no UIDisplayName" : RemadeTextWhy));
                 Log(Line);
             }
         }
@@ -3311,7 +3317,8 @@ namespace {
             const bool Named = Saved.NameOff != uint32(-1) && RemadeText(L.Name.c_str(), Text);
             if (Named) memcpy((uint8*)Playlist + Saved.NameOff, Text, sizeof(Text));
             if (!L.About.empty() && Saved.AboutOff != uint32(-1) && RemadeText(L.About.c_str(), Text)) memcpy((uint8*)Playlist + Saved.AboutOff, Text, sizeof(Text));
-            snprintf(Line, sizeof(Line), "lobby tiles: %s %s %ls", L.Playlist.c_str(), Named ? "now reads" : "could not be renamed to", L.Name.c_str());
+            snprintf(Line, sizeof(Line), "lobby tiles: %s %s %ls%s%s", L.Playlist.c_str(), Named ? "now reads" : "could not be renamed to", L.Name.c_str(),
+                Named ? "" : " - ", Named ? "" : (Saved.NameOff == uint32(-1) ? "the playlist has no UIDisplayName" : RemadeTextWhy));
             Log(Line);
         }
     }

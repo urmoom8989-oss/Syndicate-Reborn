@@ -38,8 +38,12 @@ public sealed class ThemeSettings
     public bool ReduceMotion { get; set; }
     /// <summary>Stops every effect while Fortnite is running so it never costs frames in game.</summary>
     public bool PauseInGame { get; set; } = true;
-    /// <summary>OG Fortnite launcher look: top tab bar instead of the sidebar, classic home (MainWindow.xaml).</summary>
-    public bool OgLauncher { get; set; }
+    /// <summary>The classic launcher look (the default): top tab bar instead of the sidebar, the classic home with its
+    /// big Launch button and news, flat panels (MainWindow.xaml). Off brings back the Syndicate sidebar layout.</summary>
+    public bool OgLauncher { get; set; } = true;
+    /// <summary>1 once the classic launcher look has been switched on for settings saved before it was the default
+    /// (<see cref="Normalized"/>), so turning it off afterwards sticks.</summary>
+    public int LookVersion { get; set; }
 
     /// <summary>
     /// Fortnite Lobby Themes: the slow camera drift over the wallpaper and the theme's own animated weather
@@ -51,6 +55,14 @@ public sealed class ThemeSettings
 
     public ThemeSettings Normalized()
     {
+        if (LookVersion < 1)
+        {
+            // The launcher now looks like the old game launcher by default. Saved settings from before get it once;
+            // a player who had picked another theme keeps it (only the old default palette moves to the new one).
+            OgLauncher = true;
+            if (string.IsNullOrWhiteSpace(Theme) || Theme == ThemeCatalog.SyndicateKey) Theme = ThemeCatalog.DefaultKey;
+            LookVersion = 1;
+        }
         CustomThemes ??= new List<CustomTheme>();
         CustomThemes.RemoveAll(t => t is null || string.IsNullOrWhiteSpace(t.Id));
         foreach (var t in CustomThemes) t.Normalize();
@@ -134,7 +146,10 @@ public sealed record RgbStyle(string Key, string Name, string[] Colors);
 
 public static class ThemeCatalog
 {
-    public const string DefaultKey = "syndicate";
+    /// <summary>The classic launcher palette: flat greys and the green Launch button.</summary>
+    public const string DefaultKey = "classic-launcher";
+    /// <summary>The graphite and white palette that was the default before the classic launcher look.</summary>
+    public const string SyndicateKey = "syndicate";
 
     private static ThemePalette P(string key, string name, string group, string description,
         string accent, string accent2, string background, string surface, string text = "#F4F5F6",
@@ -147,6 +162,10 @@ public static class ThemeCatalog
     public static readonly IReadOnlyList<ThemePalette> Presets = new[]
     {
         // Signature
+        // Grey steps map one to one onto these (background 0x1C, surface 0x2B), so the launcher's greys come out 16
+        // levels lighter: the old game launcher's #1E1E1E pages and #202020 bar. The Launch button is its flat green.
+        P("classic-launcher", "Classic Launcher", "Signature", "The old game launcher look: flat greys and a green Launch button.",
+          "#93C892", "#82AC7E", "#1C1C1C", "#2B2B2B", "#F4F5F6", "#93C892", "#86BB85"),
         P("syndicate", "Syndicate", "Signature", "The SYNDICATE look: graphite and clean white.",
           "#F2F3F5", "#C9CBCF", "#0C0C0C", "#1B1B1B"),
         P("classic-ice", "Syndicate Ice", "Signature", "The original Syndicate launcher look: deep navy, ice cyan and a gold play button.",

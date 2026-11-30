@@ -36,5 +36,6 @@ namespace SyndicateLiveEvent
 
     inline bool Active = false;   // this match is a live event match
     inline bool Started = false;  // the event has been started
+    inline ULONGLONG StartedMs = 0; // GetTickCount64 when it was started
     inline unsigned long long ReadyMs = 0;
 }
