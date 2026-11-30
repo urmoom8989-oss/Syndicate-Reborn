@@ -259,6 +259,30 @@
                             <TextBlock Text="A wide picture (16:9, about 1024 x 512) looks best in the News tab and on the tournament poster."
                                        FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
 
+                            <!-- Tournaments: the game mode card (the tile on the mode screen), separate from the poster -->
+                            <StackPanel Visibility="{Binding IsTournament, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="GAME MODE CARD" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}" Margin="0,18,0,8" />
+                                <Border CornerRadius="10" Height="110" Background="#12FFFFFF" BorderBrush="{DynamicResource HairlineBrush}"
+                                        BorderThickness="1" ClipToBounds="True">
+                                    <Grid>
+                                        <TextBlock Text="Uses the poster's picture" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        <Image Source="{Binding TilePicture}" Stretch="UniformToFill" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button Style="{StaticResource GhostButton}" Height="32" Padding="12,0"
+                                            Command="{Binding DataContext.ChooseTileImageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            Content="Choose card picture" FontSize="11" AutomationProperties.Name="Choose the game mode card picture" />
+                                    <Button Style="{StaticResource GhostButton}" Height="32" Padding="12,0" Margin="8,0,0,0"
+                                            Command="{Binding DataContext.ClearTileImageCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            Content="Remove" FontSize="11" AutomationProperties.Name="Remove the game mode card picture"
+                                            Visibility="{Binding HasTilePicture, Converter={StaticResource BoolToVis}}" />
+                                </StackPanel>
+                                <TextBlock Text="The tournament's tile on the game's mode screen (Seasons 8 and later). A tile-shaped picture (about 1024 x 512) fits best."
+                                           FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            </StackPanel>
+
                             <TextBlock Text="PREVIEW" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource MutedTextBrush}" Margin="0,18,0,8" />
                             <Border CornerRadius="10" Padding="14,12" Background="#12FFFFFF" BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1">
                                 <StackPanel>

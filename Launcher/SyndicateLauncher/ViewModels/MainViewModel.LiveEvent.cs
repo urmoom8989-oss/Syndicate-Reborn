@@ -2,6 +2,10 @@ using System;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
+using System.IO;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using SyndicateLauncher.Models;
 using SyndicateLauncher.Services;
@@ -31,6 +35,38 @@ public sealed partial class MainViewModel
     private string _liveEventDate = "";
     private string _liveEventTime = "";
     private FloodChoice? _floodChoice;
+    private ImageSource? _liveEventPicture;
+    private ICommand? _chooseLiveEventImage, _clearLiveEventImage;
+
+    public ICommand ChooseLiveEventImageCommand => _chooseLiveEventImage ??= new RelayCommand(ChooseLiveEventImage);
+    public ICommand ClearLiveEventImageCommand => _clearLiveEventImage ??= new RelayCommand(() =>
+    {
+        _settings.LiveEvent.Image = "";
+        LiveEventPicture = null;
+        SaveLiveEvent();
+    });
+
+    /// <summary>The name on the event's mode tile (empty: the event's own name).</summary>
+    public string LiveEventName
+    {
+        get => _settings.LiveEvent.Name;
+        set
+        {
+            value = (value ?? "").Replace("|", " ").Replace("=", " ");
+            if (_settings.LiveEvent.Name == value) return;
+            _settings.LiveEvent.Name = value;
+            SaveLiveEvent();
+            OnPropertyChanged();
+        }
+    }
+    public string LiveEventNameHint => "Empty: \"" + LiveEvent.TileName(new LiveEventSettings { Build = _settings.LiveEvent.Build }) + "\"";
+
+    public ImageSource? LiveEventPicture
+    {
+        get => _liveEventPicture;
+        private set { if (Set(ref _liveEventPicture, value)) OnPropertyChanged(nameof(HasLiveEventPicture)); }
+    }
+    public bool HasLiveEventPicture => _liveEventPicture is not null;
 
     public ObservableCollection<LiveEventChoice> LiveEventChoices { get; } = new();
     public ObservableCollection<LiveEventModeChoice> LiveEventModes { get; } = new()
@@ -69,6 +105,7 @@ public sealed partial class MainViewModel
             if (value is null || !Set(ref _liveEventChoice, value)) return;
             _settings.LiveEvent.Build = value.Build;
             SaveLiveEvent();
+            OnPropertyChanged(nameof(LiveEventNameHint));
         }
     }
 
@@ -127,10 +164,15 @@ public sealed partial class MainViewModel
             if (at is null) return "Enter the date as 2026-12-31 and the time as 20:00 (24-hour)." + note;
             if (!_settings.LiveEvent.Enabled) return "Off. Turn it on to hold " + (choice?.Event ?? "the event") + " at " + at.Value.ToString("ddd MMM d, h:mm tt", CultureInfo.CurrentCulture) + "." + note;
             var left = at.Value - DateTime.Now;
-            string mode = _liveEventMode?.Name ?? "Solo";
+            string mode = "\"" + LiveEvent.TileName(_settings.LiveEvent) + "\" (" + (_liveEventMode?.Name ?? "Solo") + ")";
             if (left.TotalMinutes > LiveEvent.MinutesBefore)
+            {
+                string countdown = _settings.LiveEvent.Build != "4.5" ? ""
+                    : left.TotalDays <= LiveEvent.CountdownDays ? " The rocket's countdown is up in the lobby."
+                    : " The rocket's countdown shows in the lobby from " + at.Value.AddDays(-LiveEvent.CountdownDays).ToString("ddd MMM d, h:mm tt", CultureInfo.CurrentCulture) + ".";
                 return "The event starts in " + Span(left) + ". From " + LiveEvent.MinutesBefore + " minutes before, " + (choice?.Season ?? "the season") +
-                       " offers only " + mode + ": bots are still there, but no one takes damage and there is no storm." + note;
+                       " offers only " + mode + ": bots are still there, but no one takes damage and there is no storm." + countdown + note;
+            }
             if (left.TotalSeconds > 0)
                 return "Event lobby open: only " + mode + ", no damage, no storm. " + (choice?.Event ?? "The event") + " starts in " + Span(left) + "." + note;
             if (-left.TotalMinutes <= LiveEvent.MinutesAfter)
@@ -158,6 +200,7 @@ public sealed partial class MainViewModel
         _liveEventDate = at?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         _liveEventTime = at?.ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
         LiveEvent.Load(_settings.LiveEvent);
+        _liveEventPicture = LoadLiveEventPicture(_settings.LiveEvent.Image);
 
         FloodChoices.Add(new FloodChoice(-1, "The game's own level (13.40: the lowest)"));
         for (int stage = FloodLevel.Highest; stage <= FloodLevel.Lowest; stage++) FloodChoices.Add(new FloodChoice(stage, FloodLevel.StageNames[stage]));
@@ -168,6 +211,52 @@ public sealed partial class MainViewModel
         _liveEventTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _liveEventTimer.Tick += (_, _) => { if (_settings.LiveEvent.Enabled) OnPropertyChanged(nameof(LiveEventStatus)); };
         _liveEventTimer.Start();
+    }
+
+    private static ImageSource? LoadLiveEventPicture(string file)
+    {
+        if (string.IsNullOrEmpty(file) || !File.Exists(file)) return null;
+        try
+        {
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = 480;
+            image.UriSource = new Uri(file);
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch { return null; }
+    }
+
+    private void ChooseLiveEventImage()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Picture for the live event's mode card",
+            Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            Directory.CreateDirectory(LiveEvent.ImageFolder);
+            string target = Path.Combine(LiveEvent.ImageFolder, "liveevent_" + DateTime.Now.Ticks + Path.GetExtension(dialog.FileName).ToLowerInvariant());
+            File.Copy(dialog.FileName, target, true);
+            var picture = LoadLiveEventPicture(target);
+            if (picture is null)
+            {
+                File.Delete(target);
+                return;
+            }
+            _settings.LiveEvent.Image = target;
+            LiveEventPicture = picture;
+            SaveLiveEvent();
+        }
+        catch
+        {
+            // The old picture stays.
+        }
     }
 
     private void StoreLiveEventTime()

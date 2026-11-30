@@ -6,7 +6,8 @@ import {MODES, enabledModes} from './syndicateSeasonModes.js';
 // Launcher Settings > News & tournaments (Services/NewsSettings.cs) writes Runtime/Server/news-settings.json:
 // {version:1,
 //  news:[{id, title, body, image, builds:["8.50", ...] (empty = every season)}],
-//  tournaments:[{id, title, subtitle, description, schedule, mode, begin, end, image, color, builds, postInNews}]}.
+//  tournaments:[{id, title, subtitle, description, schedule, mode, begin, end, image, tileImage, color, builds, postInNews}]}.
+// tileImage is the game mode card's own picture (playlist_tile_image); without it the card shows the poster's.
 // News posts go in the game's News tab (contentpages battleroyalenews). Tournaments go in the Compete tab on the
 // seasons that have one (8.50 to 12.50, Routes/events.js) and, with postInNews, in the News tab of every season.
 // Pictures are served only from the launcher's own folder (%APPDATA%\SyndicateLauncher\NewsImages).
@@ -61,7 +62,7 @@ export function customTournaments(build, {source, modes} = {}) {
       displayId: 'SYN_CUP_' + id,
       title: text(t.title, 40) || 'Tournament', subtitle: text(t.subtitle, 40),
       description: text(t.description, 600), schedule: text(t.schedule, 80),
-      begin, end, image: imageName(t.image), color: color(t.color) || 'F81B2D',
+      begin, end, image: imageName(t.image), tileImage: imageName(t.tileImage), color: color(t.color) || 'F81B2D',
       postInNews: t.postInNews !== false,
     });
   }

@@ -51,7 +51,7 @@ public static class NewsSettings
                     tournaments = _tournaments.Select(t => new
                     {
                         id = t.Id, title = t.Title, subtitle = t.Subtitle, description = t.Description, schedule = t.Schedule,
-                        mode = t.Mode, begin = Utc(t.Begin), end = Utc(t.End), image = t.Image, color = t.Color,
+                        mode = t.Mode, begin = Utc(t.Begin), end = Utc(t.End), image = t.Image, tileImage = t.TileImage ?? "", color = t.Color,
                         postInNews = t.PostInNews, builds = t.Builds,
                     }),
                 }, Json);

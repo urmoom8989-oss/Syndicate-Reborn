@@ -78,7 +78,7 @@ app.get("/content/api/pages/*", async (req, res) => {
           title_line_1:t.title,title_line_2:t.subtitle,long_format_title:[t.title,t.subtitle].filter(Boolean).join(' '),
           short_format_title:t.title,schedule_info:t.schedule,flavor_description:t.description,details_description:t.description,
           pin_earned_text:'',background_left_color:t.color,background_right_color:t.color,poster_fade_color:t.color,
-          poster_front_image:art,poster_back_image:art,loading_screen_image:art,playlist_tile_image:art});
+          poster_front_image:art,poster_back_image:art,loading_screen_image:art,playlist_tile_image:picture(t.tileImage)||art});
       }
     }
     const posts=[...customNews(newsBuild).map(n=>({...n,image:picture(n.image)})),

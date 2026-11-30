@@ -129,7 +129,9 @@ const savedLayouts=()=>load().layout;
 // Pictures the player put on lobby tiles (launcher lobby editor). Only files in the launcher's own picture folder
 // (%APPDATA%\SyndicateLauncher\ModeImages) are served, whatever season-modes.json says.
 const IMAGE_DIR=process.env.APPDATA?path.join(process.env.APPDATA,'SyndicateLauncher','ModeImages'):'';
-export function modeImage(build,mode,{layouts=savedLayouts()}={}){
+export function modeImage(build,mode,{layouts=savedLayouts(),live=liveEventFor(build)}={}){
+ // Live event: the event's own picture on its tile (syndicateLiveEvent.js).
+ if(live?.image&&String(mode).toLowerCase()===liveTileMode(build,live))return live.image;
  const images=layouts?.[build]?.images;
  if(!IMAGE_DIR||!images||typeof images!=='object')return null;
  const key=Object.keys(images).find(k=>k.toLowerCase()===String(mode).toLowerCase());
@@ -140,11 +142,16 @@ export function modeImage(build,mode,{layouts=savedLayouts()}={}){
 export function modeImages(build,opts){
  return Object.keys(MODES).filter(m=>MODES[m].playlist).map(m=>({mode:m,playlist:tilePlaylist(build,m),file:modeImage(build,m,opts)})).filter(x=>x.file);
 }
+// The one mode a live event's lobby offers (the launcher's pick when this build has it, Solo otherwise).
+export function liveTileMode(build,live){
+ const available=availableModes(build);
+ return available.includes(live.mode)&&MODES[live.mode]?.playlist&&live.mode!=='creative'?live.mode:'solo';
+}
 // The modes turned on for a build, in lobby order. At least one Battle Royale mode always stays on. While the
 // launcher's live event is near (syndicateLiveEvent.js), that build offers only the event's mode.
 export function enabledModes(build,{builds=saved(),env=process.env,live=liveEventFor(build)}={}){
  const available=availableModes(build);if(!available.length)return [];
- if(live){const mode=available.includes(live.mode)&&MODES[live.mode]?.playlist&&live.mode!=='creative'?live.mode:'solo';return [mode];}
+ if(live)return [liveTileMode(build,live)];
  const picked=Array.isArray(builds?.[build])?new Set(builds[build].map(m=>String(m).toLowerCase())):null;
  if(!picked)return defaultModes(build,env);
  const list=ORDER.filter(m=>available.includes(m)&&picked.has(m));

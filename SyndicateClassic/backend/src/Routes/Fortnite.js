@@ -11,6 +11,8 @@ import {activateSeason,activeSeason,ensureSharedDefaults,applyHideDefaults,unloc
 import {purchasePass} from '../Utils/syndicatePassPurchase.js';
 import {noteCheckoutAccount,redeemReceipt,pendingReceipts} from '../Utils/syndicateVbucksStore.js';
 import {noteLobbySignedIn} from '../Utils/syndicateLobbySignal.js';
+import {writeLobbyNames} from '../Utils/syndicateLiveEvent.js';
+import {tilePlaylist,liveTileMode} from '../Utils/syndicateSeasonModes.js';
 import {applyHideWinUmbrellas} from '../Utils/syndicateVictoryRewards.js';
 import {ensureSeasonChallenges,ensureDailyChallenges,rerollDailyChallenge,rewardOnClaim} from '../Utils/syndicateSeasonChallenges.js';
 import {applyUnlockAll} from '../Utils/syndicateUnlockAll.js';
@@ -102,7 +104,10 @@ app.use('/fortnite/api/game/v2/profile/:accountId',verifyToken,async(req,res,nex
  // Who plays on this PC, for the V-Bucks checkout page (the game's checkout browser has no sign-in).
  if(req.path.includes('/client/'))noteCheckoutAccount(req.socket?.remoteAddress,req.user.accountId);
  // Past sign-in: the game only asks for its athena profile in the lobby (syndicateLobbySignal.js).
- if(req.query?.profileId==='athena'&&/\/client\/(QueryProfile|ClientQuestLogin)$/.test(req.path))noteLobbySignedIn(req.socket?.remoteAddress);
+ if(req.query?.profileId==='athena'&&/\/client\/(QueryProfile|ClientQuestLogin)$/.test(req.path)&&noteLobbySignedIn(req.socket?.remoteAddress)){
+  // The live event's tile name for SyndicateClient.dll (syndicateLiveEvent.js), or none.
+  try{writeLobbyNames(clientBuild(req.headers['user-agent']),(b,m)=>tilePlaylist(b,liveTileMode(b,{mode:m})));}catch{}
+ }
  const release=await acquireAccountLock(req.params.accountId);let done=false;
  const finish=()=>{if(!done){done=true;release();}};res.once('finish',finish);res.once('close',finish);
  if(res.destroyed){finish();return;}

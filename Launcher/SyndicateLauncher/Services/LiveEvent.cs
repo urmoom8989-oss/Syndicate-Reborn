@@ -18,6 +18,8 @@ namespace SyndicateLauncher.Services;
 public static class LiveEvent
 {
     public const int MinutesBefore = 30, MinutesAfter = 60;
+    /// <summary>Season 4 shows the rocket's countdown this many days before (backend liveEventCalendar).</summary>
+    public const int CountdownDays = 5;
 
     /// <summary>The seasons whose live event the match server can play (Erbium Events.h), by build.</summary>
     public static readonly IReadOnlyList<(string Build, string Season, string Event, string Note)> Events = new[]
@@ -43,8 +45,22 @@ public static class LiveEvent
                 Build = settings?.Build ?? "10.40",
                 At = settings?.At ?? "",
                 Mode = string.IsNullOrWhiteSpace(settings?.Mode) ? "solo" : settings!.Mode,
+                Name = settings?.Name ?? "",
+                Image = settings?.Image ?? "",
             };
     }
+
+    /// <summary>The name on the event's mode tile: the player's, or the event's own.</summary>
+    public static string TileName(LiveEventSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.Name)) return settings.Name.Trim();
+        foreach (var e in Events) if (e.Build == settings.Build) return e.Event;
+        return "Live Event";
+    }
+
+    /// <summary>The folder the event tile's picture is copied to (the backend serves only pictures from here).</summary>
+    public static string ImageFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SyndicateLauncher", "ModeImages");
 
     /// <summary>The event's local start time from "yyyy-MM-dd HH:mm", or null.</summary>
     public static DateTime? ParseAt(string? text)
@@ -88,6 +104,8 @@ public static class LiveEvent
                     build = _settings.Build,
                     at = StartSeconds(_settings),
                     mode = MatchOptions.NormalizePlaylist(_settings.Mode),
+                    name = TileName(_settings),
+                    image = File.Exists(_settings.Image) ? _settings.Image : "",
                 }, Json);
             string file = Path.Combine(runtime, "live-event.json");
             string temp = file + ".tmp";

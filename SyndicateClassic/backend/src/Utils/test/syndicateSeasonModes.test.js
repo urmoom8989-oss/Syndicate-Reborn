@@ -148,7 +148,7 @@ test('a near live event leaves only its mode in that build', async () => {
   const at = 1_800_000_000, settings = { enabled: true, build: '10.40', at, mode: 'duo' };
   assert.equal(liveEventFor('10.40', { settings, now: (at - 31 * 60) * 1000 }), null);
   const live = liveEventFor('10.40', { settings, now: (at - 29 * 60) * 1000 });
-  assert.deepEqual(live, { mode: 'duo', at });
+  assert.deepEqual(live, { mode: 'duo', at, name: '', image: null });
   assert.equal(liveEventFor('9.40', { settings, now: at * 1000 }), null);
   assert.equal(liveEventFor('10.40', { settings: { ...settings, enabled: false }, now: at * 1000 }), null);
   assert.equal(liveEventFor('10.40', { settings, now: (at + 61 * 60) * 1000 }), null);
@@ -158,4 +158,19 @@ test('a near live event leaves only its mode in that build', async () => {
   const tiles = lobbyTiles('10.40', { builds: {}, layouts: {}, env, live });
   assert.deepEqual(tiles.map(t => [t.mode, t.isDefault, t.row]), [['duo', true, 0]]);
   assert.equal(modeEnabled('10.40', 'solo', { builds: {}, env, live }), false);
+});
+
+test('the live event lobby names its tile, and Season 4 gets the rocket countdown', async () => {
+  const { liveEventCalendar, writeLobbyNames } = await import('../syndicateLiveEvent.js');
+  const fs = await import('node:fs');
+  const at = Math.floor(Date.now() / 1000) + 3 * 24 * 3600;
+  const settings = { enabled: true, build: '4.5', at, mode: 'solo', name: 'Rocket Launch' };
+  const cal = liveEventCalendar('4.5', { settings, now: Date.now() });
+  assert.equal(cal.base[0].eventType, 'EventFlag.BR_S4_Geode_Countdown');
+  assert.equal(cal.base[0].activeUntil, new Date(at * 1000).toISOString());
+  assert.equal(liveEventCalendar('4.5', { settings, now: (at - 6 * 24 * 3600) * 1000 }), null);
+  assert.equal(liveEventCalendar('10.40', { settings: { ...settings, build: '10.40' }, now: Date.now() }), null);
+  const base = fs.mkdtempSync('/tmp/syn-names-');
+  assert.equal(writeLobbyNames('4.5', () => 'Playlist_DefaultSolo', { base }), true);
+  assert.equal(fs.readFileSync(base + '/ProjectTilted/lobby-names.txt', 'utf8'), '');
 });

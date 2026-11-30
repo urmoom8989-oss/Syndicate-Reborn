@@ -168,6 +168,10 @@ public sealed class LiveEventSettings
     public string At { get; set; } = "";
     /// <summary>The one mode the lobby offers from 30 minutes before the event.</summary>
     public string Mode { get; set; } = "solo";
+    /// <summary>The name on the event's mode tile; empty: the event's own name ("The End").</summary>
+    public string Name { get; set; } = "";
+    /// <summary>The event tile's picture: a copy in %APPDATA%\SyndicateLauncher\ModeImages, or empty.</summary>
+    public string Image { get; set; } = "";
 }
 
 /// <summary>
@@ -212,6 +216,8 @@ public sealed class CustomTournament
     public DateTime Begin { get; set; } = DateTime.Now;
     public DateTime End { get; set; } = DateTime.Now.AddHours(3);
     public string Image { get; set; } = "";
+    /// <summary>The game mode card's own picture (the mode screen's tile), separate from the poster; empty: the poster's.</summary>
+    public string TileImage { get; set; } = "";
     public string Color { get; set; } = "F81B2D";
     public bool PostInNews { get; set; } = true;
     public List<string> Builds { get; set; } = new();

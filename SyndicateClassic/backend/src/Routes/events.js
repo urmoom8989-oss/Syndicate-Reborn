@@ -1,6 +1,7 @@
 import express from "express";
 import {clientBuild} from "../Utils/syndicateBuild.js";
 import {enabledModes} from "../Utils/syndicateSeasonModes.js";
+import {liveEventFor} from "../Utils/syndicateLiveEvent.js";
 import {customTournaments} from "../Utils/syndicateNewsSettings.js";
 import fs from "fs";
 import axios from "axios";
@@ -82,6 +83,8 @@ async function GetPlayerHype(accountid) {
 function SyndicateArenaSupported(req) {
     let season = 0;
     try { season = Utils.GetVersion(req).season; } catch { season = 0; }
+    // A live event's lobby (syndicateLiveEvent.js) offers only the event: no Arena or tournaments in it.
+    if (liveEventFor(clientBuild(String(req.headers['user-agent'] || '')))) return false;
     return season >= 8 && season <= 13;
 }
 

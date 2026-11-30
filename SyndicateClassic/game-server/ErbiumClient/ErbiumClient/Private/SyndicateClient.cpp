@@ -43,7 +43,7 @@ namespace {
     constexpr UINT StwLobbyMessage = WM_APP + 0x4F2; // the Save the World lobby check (twice a second), see StwLobbyTick()
     constexpr UINT StoreTabMessage = WM_APP + 0x4F3; // keeps the lobby's STORE tab on (every 2 seconds), see StoreTabTick()
     constexpr UINT WidgetMessage = WM_APP + 0x4F4; // the shown widget list, only on Ctrl+Shift+F7, see WidgetListWrite()
-    constexpr UINT RenameMessage = WM_APP + 0x4F5; // the remade modes' tile names (once a second until done), see RemadeNamesTick()
+    constexpr UINT RenameMessage = WM_APP + 0x4F5; // the lobby tiles' names (remade modes, live event; once a second), see RemadeNamesTick()
     HMODULE SelfModule = nullptr;
     HWND GameWindow = nullptr;
     HHOOK MessageHook = nullptr;
@@ -3114,24 +3114,28 @@ namespace {
         if (!Told) { Told = true; char Line[128]; snprintf(Line, sizeof(Line), "console: in-game console ready (Fortnite %.2f); press ~ to open it", double(VersionInfo.FortniteVersion)); Log(Line); }
     }
 
-    // ---- Remade modes' lobby tiles (Seasons 4 and 5) -------------------------------------------------------------
+    // ---- Lobby tile names: the remade modes (Seasons 4 and 5) and the live event (every season) ----------------
     // Sniper Shootout, Solid Gold, Blitz and Close Encounters are not in the 4.5 and 5.10 game files. Their lobby tiles
     // borrow a playlist the season has but Syndicate does not otherwise use (backend STAND_IN in
     // Utils/syndicateSeasonModes.js), and the match server remakes the mode (Erbium SyndicateRemade). Once the lobby is
     // up, this renames the borrowed playlists, so their tiles, the mode screen and the lobby's mode button read the
     // mode's own name: UIDisplayName and UIDescription get new texts made by KismetTextLibrary.Conv_StringToText (the
-    // only game call; the old texts are left alone). Once per game. remade-names-off.txt in the ProjectTilted folder
-    // turns it off.
-    volatile LONG RenameDue = 0; // 1 = run on the next RenameMessage, 0 = waiting, -1 = done or stopped
+    // only game call). Once per game.
+    // A live event's tile (launcher Settings > Match & bots > Live event): while its lobby is open, lobby-names.txt in
+    // the ProjectTilted folder (backend writeLobbyNames, Utils/syndicateLiveEvent.js) has "Playlist_X=Name|About"
+    // lines, so the event's tile reads "The End" instead of "Solo"; otherwise the file is empty. Read again whenever
+    // it changes and on every return to the lobby. A playlist the file stops naming gets its own texts back (kept
+    // from before its first rename). remade-names-off.txt in the ProjectTilted folder turns all of this off.
+    volatile LONG RenameDue = 0; // 1 = run on the next RenameMessage, 0 = waiting, -1 = stopped (an error)
     struct RemadeName { const char* Playlist; const wchar_t* Name; const wchar_t* About; };
     const std::vector<RemadeName>& RemadeNames() {
         static const std::vector<RemadeName> Season4 = {
-            { "Playlist_HighExplosives_Solo", L"Sniper Shootout", L"Sniper rifles and pistols only." },
+            { "Playlist_HighExplosives_Solo", L"Sniper Shootout", L"Sniper rifles only." },
             { "Playlist_Taxes_Solo", L"Solid Gold", L"Every weapon is the best version there is." },
             { "Playlist_FlyExplosives_Solo", L"Blitz", L"A fast storm and short matches." },
             { "Playlist_FlyExplosives_Duos", L"Close Encounters", L"Shotguns only. Get up close." } };
         static const std::vector<RemadeName> Season5 = {
-            { "Playlist_Fortnite_B_Solo", L"Sniper Shootout", L"Sniper rifles and pistols only." },
+            { "Playlist_Fortnite_B_Solo", L"Sniper Shootout", L"Sniper rifles only." },
             { "Playlist_Comp_Solo", L"Solid Gold", L"Every weapon is the best version there is." },
             { "Playlist_FlyExplosives_Solo", L"Blitz", L"A fast storm and short matches." },
             { "Playlist_FlyExplosives_Duos", L"Close Encounters", L"Shotguns only. Get up close." } };
@@ -3175,52 +3179,139 @@ namespace {
         fclose(In);
         return Out;
     }
+    // lobby-names.txt's write time and size (0: no file), so a change is seen without reading it.
+    ULONGLONG LobbyNamesStamp() {
+        auto File = DataFile(L"lobby-names.txt");
+        WIN32_FILE_ATTRIBUTE_DATA Data{};
+        if (File.empty() || !GetFileAttributesExW(File.c_str(), GetFileExInfoStandard, &Data)) return 0;
+        return ((ULONGLONG(Data.ftLastWriteTime.dwHighDateTime) << 32) | Data.ftLastWriteTime.dwLowDateTime) + Data.nFileSizeLow + 1;
+    }
+    struct LobbyName { std::string Playlist; std::wstring Name, About; };
+    std::wstring LobbyNameText(const std::string& Utf8) {
+        if (Utf8.empty()) return std::wstring();
+        const int Size = MultiByteToWideChar(CP_UTF8, 0, Utf8.data(), int(Utf8.size()), nullptr, 0);
+        std::wstring Out(size_t(Size > 0 ? Size : 0), L'\0');
+        if (Size > 0) MultiByteToWideChar(CP_UTF8, 0, Utf8.data(), int(Utf8.size()), &Out[0], Size);
+        return Out;
+    }
+    std::vector<LobbyName> LobbyNamesFile() {
+        std::vector<LobbyName> Out;
+        auto File = DataFile(L"lobby-names.txt"); FILE* In = nullptr;
+        if (File.empty() || _wfopen_s(&In, File.c_str(), L"rb") != 0 || !In) return Out;
+        char Line[512];
+        while (fgets(Line, sizeof(Line), In) && Out.size() < 16) {
+            std::string S = Line; while (!S.empty() && (S.back() == '\n' || S.back() == '\r' || S.back() == ' ')) S.pop_back();
+            if (S.size() >= 3 && (unsigned char)S[0] == 0xEF && (unsigned char)S[1] == 0xBB && (unsigned char)S[2] == 0xBF) S.erase(0, 3);
+            const size_t Eq = S.find('='); if (Eq == std::string::npos || Eq == 0) continue;
+            const size_t Bar = S.find('|', Eq + 1);
+            LobbyName N; N.Playlist = S.substr(0, Eq);
+            N.Name = LobbyNameText(S.substr(Eq + 1, Bar == std::string::npos ? std::string::npos : Bar - Eq - 1));
+            if (Bar != std::string::npos) N.About = LobbyNameText(S.substr(Bar + 1));
+            if (N.Name.empty() || N.Playlist.find_first_of(" \t") != std::string::npos) continue;
+            Out.push_back(std::move(N));
+        }
+        fclose(In);
+        return Out;
+    }
+    // A playlist lobby-names.txt renamed, with its own texts (FText, 0x18 bytes) from before, to put back.
+    struct LobbyRenamed { const UObject* Obj = nullptr; int32 Index = -1; uint32 NameOff = uint32(-1), AboutOff = uint32(-1); uint8 Name[0x18]{}, About[0x18]{}; };
+    std::unordered_map<std::string, LobbyRenamed> LobbyRenames;
+    bool LobbyRenamedLive(const LobbyRenamed& R) {
+        return R.Obj && R.Index >= 0 && TUObjectArray::GetObjectByIndex(R.Index) == R.Obj && StoreSafeClass((UObject*)R.Obj);
+    }
     void RemadeNamesTick() {
+        static bool RemadeDone = false; // the remade modes and Season 4's rows: once per game
+        static ULONGLONG NamesStamp = ~0ull; static const UObject* NamesWorld = nullptr; static bool NamesListed = false;
         const auto& Names = RemadeNames();
-        if (Names.empty()) { InterlockedExchange(&RenameDue, -1); return; }
+        if (Names.empty()) RemadeDone = true;
+        const ULONGLONG Stamp = LobbyNamesStamp();
+        const UObject* World = ViewportWorld();
+        const bool NamesDue = Stamp != NamesStamp || (World != NamesWorld && (NamesListed || !LobbyRenames.empty()));
+        if (RemadeDone && !NamesDue) return; // nothing new: a file check once a second
         static WorldSettle Settle; if (!WorldSettled(Settle, 3000)) return; // not while a map is still loading
         static LobbyWatch Lobby;
-        if (StoreObjectName(ViewportWorld()).find("Frontend") == std::string::npos || !SignedInLobby() || !Lobby.Up()) return; // the lobby, not sign-in
-        InterlockedExchange(&RenameDue, -1); // once per game, whatever happens below
+        if (StoreObjectName(World).find("Frontend") == std::string::npos || !SignedInLobby() || !Lobby.Up()) return; // the lobby, not sign-in
+        std::vector<LobbyName> Listed;
+        if (NamesDue) {
+            NamesStamp = Stamp; NamesWorld = World;
+            if (Stamp) Listed = LobbyNamesFile();
+            NamesListed = !Listed.empty();
+            if (Listed.empty() && LobbyRenames.empty() && RemadeDone) return; // no file, or an empty one, and nothing to put back
+        }
         const UClass* PlaylistClass = FindClass("FortPlaylistAthena");
-        if (!PlaylistClass) { Log("remade modes: no playlist class in this build; tiles keep their own names"); return; }
-        const auto Rows = LobbyRowsFile();
-        std::unordered_map<std::string, UObject*> Found;
+        if (!PlaylistClass) { RemadeDone = true; LobbyRenames.clear(); Log("lobby tiles: no playlist class in this build; tiles keep their own names"); return; }
+        const auto Rows = RemadeDone ? std::vector<std::pair<std::string, bool>>() : LobbyRowsFile();
+        std::unordered_map<std::string, UObject*> Found; // the playlists wanted (nullptr until found)
+        if (!RemadeDone) { for (auto& R : Names) Found[R.Playlist] = nullptr; for (auto& R : Rows) Found[R.first] = nullptr; }
+        for (auto& L : Listed) Found[L.Playlist] = nullptr;
         const int N = TUObjectArray::Num();
         for (int i = 0; i < N; ++i) {
             UObject* Obj = (UObject*)TUObjectArray::GetObjectByIndex(i);
             if (!Obj || (Obj->ObjectFlags & 0x10) || !StoreSafeClass(Obj) || !Obj->IsA(PlaylistClass)) continue;
-            const std::string Name = Obj->Name.ToString().c_str();
-            for (auto& R : Names) if (Name == R.Playlist) Found[Name] = Obj;
-            for (auto& R : Rows) if (Name == R.first) Found[Name] = Obj;
+            auto It = Found.find(Obj->Name.ToString().c_str());
+            if (It != Found.end()) It->second = Obj;
         }
-        if (!Rows.empty()) {
-            int Set = 0, Missing = 0;
-            for (auto& R : Rows) {
-                auto It = Found.find(R.first);
-                if (It == Found.end()) { ++Missing; continue; }
-                UObject* Playlist = It->second;
-                const uint32 Off = Playlist->GetOffset("bLimitedTimeMode");
-                auto Prop = Playlist->GetProperty("bLimitedTimeMode");
-                if (Off == uint32(-1) || !Prop) continue;
-                const uint8 Mask = Prop->GetFieldMask() ? Prop->GetFieldMask() : 0xFF;
-                uint8& Byte = *((uint8*)Playlist + Off);
-                Byte = R.second ? uint8(Byte | Mask) : uint8(Byte & ~Mask);
-                ++Set;
+        const auto Get = [&](const std::string& Name) -> UObject* { auto It = Found.find(Name); return It == Found.end() ? nullptr : It->second; };
+        if (!RemadeDone) {
+            RemadeDone = true;
+            if (!Rows.empty()) {
+                int Set = 0, Missing = 0;
+                for (auto& R : Rows) {
+                    UObject* Playlist = Get(R.first);
+                    if (!Playlist) { ++Missing; continue; }
+                    const uint32 Off = Playlist->GetOffset("bLimitedTimeMode");
+                    auto Prop = Playlist->GetProperty("bLimitedTimeMode");
+                    if (Off == uint32(-1) || !Prop) continue;
+                    const uint8 Mask = Prop->GetFieldMask() ? Prop->GetFieldMask() : 0xFF;
+                    uint8& Byte = *((uint8*)Playlist + Off);
+                    Byte = R.second ? uint8(Byte | Mask) : uint8(Byte & ~Mask);
+                    ++Set;
+                }
+                char Line[160]; snprintf(Line, sizeof(Line), "lobby rows: %d Season 4 playlists placed (second row = limited time), %d not loaded", Set, Missing); Log(Line);
             }
-            char Line[160]; snprintf(Line, sizeof(Line), "lobby rows: %d Season 4 playlists placed (second row = limited time), %d not loaded", Set, Missing); Log(Line);
+            for (auto& R : Names) {
+                UObject* Playlist = Get(R.Playlist);
+                char Line[200];
+                if (!Playlist) { snprintf(Line, sizeof(Line), "remade modes: %s is not loaded; its tile keeps its own name", R.Playlist); Log(Line); continue; }
+                const uint32 NameOff = Playlist->GetOffset("UIDisplayName"), AboutOff = Playlist->GetOffset("UIDescription");
+                uint8 Text[0x18];
+                const bool Named = NameOff != uint32(-1) && RemadeText(R.Name, Text);
+                if (Named) memcpy((uint8*)Playlist + NameOff, Text, sizeof(Text));
+                if (AboutOff != uint32(-1) && RemadeText(R.About, Text)) memcpy((uint8*)Playlist + AboutOff, Text, sizeof(Text));
+                snprintf(Line, sizeof(Line), "remade modes: %s %s %ls", R.Playlist, Named ? "now reads" : "could not be renamed to", R.Name);
+                Log(Line);
+            }
         }
-        for (auto& R : Names) {
-            auto It = Found.find(R.Playlist);
-            char Line[200];
-            if (It == Found.end()) { snprintf(Line, sizeof(Line), "remade modes: %s is not loaded; its tile keeps its own name", R.Playlist); Log(Line); continue; }
-            UObject* Playlist = It->second;
-            const uint32 NameOff = Playlist->GetOffset("UIDisplayName"), AboutOff = Playlist->GetOffset("UIDescription");
+        if (!NamesDue) return;
+        // Playlists the file no longer names (or that are gone) get their own texts back.
+        for (auto It = LobbyRenames.begin(); It != LobbyRenames.end();) {
+            bool Still = false; for (auto& L : Listed) if (L.Playlist == It->first) Still = true;
+            const bool Live = LobbyRenamedLive(It->second);
+            if (Still && Live) { ++It; continue; }
+            if (Live) {
+                uint8* Base = (uint8*)It->second.Obj;
+                if (It->second.NameOff != uint32(-1)) memcpy(Base + It->second.NameOff, It->second.Name, 0x18);
+                if (It->second.AboutOff != uint32(-1)) memcpy(Base + It->second.AboutOff, It->second.About, 0x18);
+                char Line[160]; snprintf(Line, sizeof(Line), "lobby tiles: %s has its own name again", It->first.c_str()); Log(Line);
+            }
+            It = LobbyRenames.erase(It);
+        }
+        for (auto& L : Listed) {
+            UObject* Playlist = Get(L.Playlist);
+            char Line[240];
+            if (!Playlist) { snprintf(Line, sizeof(Line), "lobby tiles: %s is not loaded; its tile keeps its own name", L.Playlist.c_str()); Log(Line); continue; }
+            auto& Saved = LobbyRenames[L.Playlist];
+            if (Saved.Obj != Playlist) { // the first rename of this playlist: keep its own texts
+                Saved = LobbyRenamed{}; Saved.Obj = Playlist; Saved.Index = Playlist->Index;
+                Saved.NameOff = Playlist->GetOffset("UIDisplayName"); Saved.AboutOff = Playlist->GetOffset("UIDescription");
+                if (Saved.NameOff != uint32(-1)) memcpy(Saved.Name, (uint8*)Playlist + Saved.NameOff, 0x18);
+                if (Saved.AboutOff != uint32(-1)) memcpy(Saved.About, (uint8*)Playlist + Saved.AboutOff, 0x18);
+            }
             uint8 Text[0x18];
-            const bool Named = NameOff != uint32(-1) && RemadeText(R.Name, Text);
-            if (Named) memcpy((uint8*)Playlist + NameOff, Text, sizeof(Text));
-            if (AboutOff != uint32(-1) && RemadeText(R.About, Text)) memcpy((uint8*)Playlist + AboutOff, Text, sizeof(Text));
-            snprintf(Line, sizeof(Line), "remade modes: %s %s %ls", R.Playlist, Named ? "now reads" : "could not be renamed to", R.Name);
+            const bool Named = Saved.NameOff != uint32(-1) && RemadeText(L.Name.c_str(), Text);
+            if (Named) memcpy((uint8*)Playlist + Saved.NameOff, Text, sizeof(Text));
+            if (!L.About.empty() && Saved.AboutOff != uint32(-1) && RemadeText(L.About.c_str(), Text)) memcpy((uint8*)Playlist + Saved.AboutOff, Text, sizeof(Text));
+            snprintf(Line, sizeof(Line), "lobby tiles: %s %s %ls", L.Playlist.c_str(), Named ? "now reads" : "could not be renamed to", L.Name.c_str());
             Log(Line);
         }
     }
@@ -3354,7 +3445,7 @@ namespace {
         if (Code >= 0 && W == PM_REMOVE && !PartOff("mouse")) MouseCoalesce::Filter(reinterpret_cast<MSG*>(L));
         // The console has its own message so the other mods' ticks keep running only while they are switched on.
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == RenameMessage && InterlockedCompareExchange(&RenameDue, 0, 1) == 1)
-            { __try { RemadeNamesTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&RenameDue, -1); Log("remade modes: stopped after an error; tiles keep their own names"); } }
+            { __try { RemadeNamesTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&RenameDue, -1); Log("lobby tiles: stopped after an error; tiles keep the names they have"); } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == ConsoleMessage && InterlockedCompareExchange(&ConsoleDue, 0, 1) == 1)
             { __try { ConsoleTick(); } __except (EXCEPTION_EXECUTE_HANDLER) { InterlockedExchange(&ConsoleDue, -1); Log("console: stopped after an error"); } }
         if (Code >= 0 && W == PM_REMOVE && reinterpret_cast<MSG*>(L)->message == StoreTabMessage)

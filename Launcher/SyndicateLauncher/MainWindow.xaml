@@ -3782,7 +3782,7 @@
                                                         <CheckBox Style="{StaticResource SwitchToggle}" IsChecked="{Binding LiveEventEnabled}" AutomationProperties.Name="Live event mode">
                                                             <StackPanel>
                                                                 <TextBlock Text="Live event mode" FontSize="13.5" FontWeight="Bold" Foreground="{DynamicResource TextBrush}" />
-                                                                <TextBlock Text="Hold a season's live event at a time you set. From 30 minutes before it, that season offers one game mode only: bots are still there, but no player or bot takes damage and there is no storm. When the timer hits zero, the season's event starts."
+                                                                <TextBlock Text="Hold a season's live event at a time you set. From 30 minutes before it, that season offers one game mode only: bots are still there, but no player or bot takes damage and there is no storm. When the timer hits zero, the season's event starts. The event's tile shows its own name, and there is no Arena or tournament while the event lobby is open. Season 4 also shows the rocket's countdown in the lobby from 5 days before."
                                                                            FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,3,0,0" />
                                                             </StackPanel>
                                                         </CheckBox>
@@ -3807,6 +3807,36 @@
                                                             <ComboBox Style="{StaticResource DarkComboBox}" Height="32" FontSize="12" Width="220" HorizontalAlignment="Left" DisplayMemberPath="Name"
                                                                       ItemsSource="{Binding LiveEventModes}" SelectedItem="{Binding SelectedLiveEventMode, Mode=TwoWay}"
                                                                       AutomationProperties.Name="The one mode the lobby offers during the event" />
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,4,0,8">
+                                                            <TextBlock Text="Tile name" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" Width="120" />
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <TextBox Style="{StaticResource GlassTextBox}" Width="220" MaxLength="40" Text="{Binding LiveEventName, UpdateSourceTrigger=PropertyChanged}"
+                                                                         ToolTip="The name on the event's game mode card" AutomationProperties.Name="The event's tile name" />
+                                                                <TextBlock Text="{Binding LiveEventNameHint}" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                        <DockPanel Margin="0,0,0,4">
+                                                            <TextBlock Text="Mode card" FontSize="12" Foreground="{DynamicResource TextBrush}" VerticalAlignment="Top" Margin="0,8,0,0" Width="120" />
+                                                            <StackPanel>
+                                                                <Border CornerRadius="10" Width="220" Height="110" HorizontalAlignment="Left" Background="#12FFFFFF"
+                                                                        BorderBrush="{DynamicResource HairlineBrush}" BorderThickness="1" ClipToBounds="True">
+                                                                    <Grid>
+                                                                        <TextBlock Text="The mode's own picture" FontSize="11" Foreground="{DynamicResource MutedTextBrush}"
+                                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                                        <Image Source="{Binding LiveEventPicture}" Stretch="UniformToFill" />
+                                                                    </Grid>
+                                                                </Border>
+                                                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                                    <Button Style="{StaticResource GhostButton}" Height="32" Padding="12,0" Command="{Binding ChooseLiveEventImageCommand}"
+                                                                            Content="Choose card picture" FontSize="11" AutomationProperties.Name="Choose the live event's game mode card picture" />
+                                                                    <Button Style="{StaticResource GhostButton}" Height="32" Padding="12,0" Margin="8,0,0,0" Command="{Binding ClearLiveEventImageCommand}"
+                                                                            Content="Remove" FontSize="11" AutomationProperties.Name="Remove the live event's card picture"
+                                                                            Visibility="{Binding HasLiveEventPicture, Converter={StaticResource BoolToVis}}" />
+                                                                </StackPanel>
+                                                                <TextBlock Text="The event's tile on the game's mode screen while the event lobby is open. A tile-shaped picture (about 1024 x 512) fits best."
+                                                                           FontSize="10.5" Foreground="{DynamicResource MutedTextBrush}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                                            </StackPanel>
                                                         </DockPanel>
                                                         <TextBlock Text="{Binding LiveEventStatus}" FontSize="11" Foreground="{DynamicResource AccentBrush}" TextWrapping="Wrap" Margin="120,6,0,0" />
 

@@ -71,7 +71,8 @@ export function bundleStorefront(settings){
    requirements:outfit?[{requirementType:'DenyOnItemOwnership',requiredId:outfit.templateId,minQuantity:1}]:[],
    metaInfo:meta.map(([key,value])=>({key,value})),meta:Object.fromEntries(meta),
    giftInfo:{bIsEnabled:false,forcedGiftBoxTemplateId:'',purchaseRequirements:[],giftRecordIds:[]},
-   catalogGroup:'',catalogGroupPriority:0,sortPriority:list.length-i,
+   catalogGroup:'',catalogGroupPriority:0,sortPriority:100+list.length-i, // ahead of the V-Bucks packs (sort 1 to 4)
+   
    title:bundleTitle(p),shortDescription:`${p.rewards.length} items`,description:p.description||'',
    displayAssetPath:displayAsset(p),
    itemGrants:p.rewards.map(r=>({templateId:r.templateId,quantity:r.quantity||1})),fulfillmentIds:[]

@@ -486,7 +486,7 @@ UObject* SyndicateRemadeSwap(UObject* Item)
     auto& P = SyndicateRemadeGuns();
     UObject* Out = nullptr;
     if (SyndicateRemade == ESyndicateRemade::Snipers)
-        Out = SyndicateIsSniper(N) || SyndicateIsPistol(N) ? Item : SyndicateNearestRarity(rand() % 100 < 75 || P.Pistols.empty() ? P.Snipers : P.Pistols, Item);
+        Out = SyndicateIsSniper(N) ? Item : SyndicateNearestRarity(P.Snipers, Item); // sniper rifles only, no pistols
     else if (SyndicateRemade == ESyndicateRemade::Close)
     {
         if (!P.Jetpacks.empty() && rand() % 100 < 12) return P.Jetpacks[rand() % P.Jetpacks.size()];
@@ -503,7 +503,7 @@ bool SyndicateRemadeAllows(const UObject* Gun)
 {
     if (SyndicateRemade == ESyndicateRemade::None || SyndicateRemade == ESyndicateRemade::Blitz || !Gun) return true;
     const std::string N = Gun->Name.ToString().c_str();
-    if (SyndicateRemade == ESyndicateRemade::Snipers) return SyndicateIsSniper(N) || SyndicateIsPistol(N);
+    if (SyndicateRemade == ESyndicateRemade::Snipers) return SyndicateIsSniper(N);
     if (SyndicateRemade == ESyndicateRemade::Close) return SyndicateIsShotgun(N);
     auto& P = SyndicateRemadeGuns();
     auto It = P.Best.find(SyndicateGunKind(N));

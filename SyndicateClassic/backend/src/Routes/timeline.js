@@ -4,6 +4,8 @@ import {nextShopRefresh} from '../Utils/syndicateShopRotation.js';
 import Utils from "../Utils/Utils.js";
 import fs from "node:fs";
 import {loadChallengeData} from "../Utils/syndicateSeasonChallenges.js";
+import {liveEventCalendar} from "../Utils/syndicateLiveEvent.js";
+import {clientBuild} from "../Utils/syndicateBuild.js";
 // Syndicate: extra calendar event flags per Fortnite build (e.g. a live event such as Season X's
 // Batman crossover). Edit src/local/tiltedEventFlags.json; it is re-read when it changes.
 const eventFlagFile = new URL("../local/tiltedEventFlags.json", import.meta.url);
@@ -40,6 +42,30 @@ app.get("/fortnite/api/calendar/v1/timeline", (req, res) => {
   for (const flag of extraEventFlags(memory.build))
     activeEvents.push({ eventType: flag.startsWith("EventFlag.") ? flag : `EventFlag.${flag}`, activeUntil: "9999-01-01T00:00:00.000Z", activeSince: "2019-01-01T00:00:00.000Z" });
   const isoDate = nextShopRefresh();
+  // Live event mode (syndicateLiveEvent.js): Season 4's rocket countdown runs from 5 days before the launcher's time.
+  const countdown = liveEventCalendar(clientBuild(String(req.headers["user-agent"] || "")));
+  if (countdown) activeEvents.push(...countdown.base);
+  const stateOf = () => ({
+    activeStorefronts: [],
+    eventNamedWeights: {},
+    seasonNumber: memory.season,
+    seasonTemplateId: `AthenaSeason:athenaseason${memory.season}`,
+    matchXpBonusPoints: 0,
+    seasonBegin: "2020-01-01T00:00:00Z",
+    seasonEnd: "9999-01-01T00:00:00Z",
+    seasonDisplayedEnd: "9999-01-01T00:00:00Z",
+    weeklyStoreEnd: isoDate,
+    stwEventStoreEnd: "9999-01-01T00:00:00.000Z",
+    stwWeeklyStoreEnd: "9999-01-01T00:00:00.000Z",
+    sectionStoreEnds: {
+      Featured: isoDate,
+      Daily: isoDate,
+    },
+    dailyStoreEnd: isoDate,
+  });
+  const states = [{ validFrom: "0001-01-01T00:00:00.000Z", activeEvents: activeEvents.slice(), state: stateOf() }];
+  for (const later of countdown?.later || [])
+    states.push({ validFrom: later.validFrom, activeEvents: [...activeEvents, ...later.add], state: stateOf() });
   res.json({
     channels: {
       "client-matchmaking": {
@@ -47,30 +73,7 @@ app.get("/fortnite/api/calendar/v1/timeline", (req, res) => {
         cacheExpire: "9999-01-01T00:00:00.000Z",
       },
       "client-events": {
-        states: [
-          {
-            validFrom: "0001-01-01T00:00:00.000Z",
-            activeEvents: activeEvents,
-            state: {
-              activeStorefronts: [],
-              eventNamedWeights: {},
-              seasonNumber: memory.season,
-              seasonTemplateId: `AthenaSeason:athenaseason${memory.season}`,
-              matchXpBonusPoints: 0,
-              seasonBegin: "2020-01-01T00:00:00Z",
-              seasonEnd: "9999-01-01T00:00:00Z",
-              seasonDisplayedEnd: "9999-01-01T00:00:00Z",
-              weeklyStoreEnd: isoDate,
-              stwEventStoreEnd: "9999-01-01T00:00:00.000Z",
-              stwWeeklyStoreEnd: "9999-01-01T00:00:00.000Z",
-              sectionStoreEnds: {
-                Featured: isoDate,
-                Daily: isoDate,
-              },
-              dailyStoreEnd: isoDate,
-            },
-          },
-        ],
+        states,
         cacheExpire: isoDate,
       },
     },

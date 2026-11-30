@@ -39,11 +39,11 @@ public sealed record TournamentColorOption(string Name, string Hex)
 public sealed class NewsEntryViewModel : ViewModelBase
 {
     private const string TimeFormat = "yyyy-MM-dd HH:mm";
-    private string _title = "", _subtitle = "", _body = "", _schedule = "", _mode = "solo", _image = "", _color = "F81B2D";
+    private string _title = "", _subtitle = "", _body = "", _schedule = "", _mode = "solo", _image = "", _tileImage = "", _color = "F81B2D";
     private string _beginText = "", _endText = "";
     private bool _postInNews = true;
     private List<string> _builds = new();
-    private ImageSource? _picture;
+    private ImageSource? _picture, _tilePicture;
 
     public NewsEntryViewModel(bool tournament, string id)
     {
@@ -115,6 +115,21 @@ public sealed class NewsEntryViewModel : ViewModelBase
     public bool HasPicture => !string.IsNullOrEmpty(_image);
     public ImageSource? Picture { get => _picture; private set => Set(ref _picture, value); }
 
+    /// <summary>Tournaments: the game mode card's picture (the tile on the mode screen), separate from the poster's.
+    /// File name inside the NewsImages folder, or empty (the card uses the poster's picture).</summary>
+    public string TileImage
+    {
+        get => _tileImage;
+        set
+        {
+            if (!Set(ref _tileImage, value ?? "")) return;
+            TilePicture = LoadPicture(_tileImage);
+            OnPropertyChanged(nameof(HasTilePicture));
+        }
+    }
+    public bool HasTilePicture => !string.IsNullOrEmpty(_tileImage);
+    public ImageSource? TilePicture { get => _tilePicture; private set => Set(ref _tilePicture, value); }
+
     private static ImageSource? LoadPicture(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
@@ -142,7 +157,7 @@ public sealed class NewsEntryViewModel : ViewModelBase
     public static NewsEntryViewModel From(CustomTournament t) => new(true, t.Id)
     {
         Title = t.Title, Subtitle = t.Subtitle, Body = t.Description, Schedule = t.Schedule, Mode = t.Mode, Image = t.Image,
-        Color = t.Color, PostInNews = t.PostInNews, Builds = t.Builds?.ToList() ?? new(),
+        TileImage = t.TileImage ?? "", Color = t.Color, PostInNews = t.PostInNews, Builds = t.Builds?.ToList() ?? new(),
         BeginText = t.Begin.ToString(TimeFormat, CultureInfo.InvariantCulture), EndText = t.End.ToString(TimeFormat, CultureInfo.InvariantCulture),
     };
 
@@ -155,7 +170,7 @@ public sealed class NewsEntryViewModel : ViewModelBase
         return new CustomTournament
         {
             Id = Id, Title = Title.Trim(), Subtitle = Subtitle.Trim(), Description = Body.Trim(), Schedule = Schedule.Trim(), Mode = Mode,
-            Begin = begin, End = end, Image = Image, Color = Color, PostInNews = PostInNews, Builds = Builds.ToList(),
+            Begin = begin, End = end, Image = Image, TileImage = TileImage, Color = Color, PostInNews = PostInNews, Builds = Builds.ToList(),
         };
     }
 }
@@ -171,7 +186,8 @@ public sealed partial class MainViewModel
     private NewsEntryViewModel? _selectedNewsEntry;
     private string _newsNote = "";
     private ICommand? _openNewsEditorCommand, _closeNewsEditorCommand, _addNewsPostCommand, _addTournamentCommand, _deleteNewsEntryCommand,
-        _chooseNewsImageCommand, _clearNewsImageCommand, _saveNewsCommand, _newsColorCommand, _selectNewsEntryCommand;
+        _chooseNewsImageCommand, _clearNewsImageCommand, _saveNewsCommand, _newsColorCommand, _selectNewsEntryCommand,
+        _chooseTileImageCommand, _clearTileImageCommand;
 
     public ObservableCollection<NewsEntryViewModel> NewsPosts { get; } = new();
     public ObservableCollection<NewsEntryViewModel> NewsTournaments { get; } = new();
@@ -260,6 +276,11 @@ public sealed partial class MainViewModel
     {
         if (_selectedNewsEntry is { } entry) entry.Image = "";
     }, () => _selectedNewsEntry is not null);
+    public ICommand ChooseTileImageCommand => _chooseTileImageCommand ??= new RelayCommand(() => ChooseNewsPicture(tile: true), () => _selectedNewsEntry?.IsTournament == true);
+    public ICommand ClearTileImageCommand => _clearTileImageCommand ??= new RelayCommand(() =>
+    {
+        if (_selectedNewsEntry is { } entry) entry.TileImage = "";
+    }, () => _selectedNewsEntry is not null);
     public ICommand SelectNewsEntryCommand => _selectNewsEntryCommand ??= new RelayCommand(parameter =>
     {
         if (parameter is NewsEntryViewModel entry) SelectedNewsEntry = entry;
@@ -287,21 +308,24 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(NewsSummary));
     }
 
-    private void ChooseNewsImage()
+    private void ChooseNewsImage() => ChooseNewsPicture(tile: false);
+
+    /// <summary>The post's or tournament's picture, or (tile) the tournament's game mode card.</summary>
+    private void ChooseNewsPicture(bool tile)
     {
         if (_selectedNewsEntry is not { } entry) return;
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Picture for " + entry.Heading,
+            Title = (tile ? "Game mode card for " : "Picture for ") + entry.Heading,
             Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.gif",
         };
         if (dialog.ShowDialog() != true) return;
         try
         {
             Directory.CreateDirectory(NewsSettings.ImageFolder);
-            string name = entry.Id + "_" + DateTime.Now.Ticks + Path.GetExtension(dialog.FileName).ToLowerInvariant();
+            string name = entry.Id + (tile ? "_tile_" : "_") + DateTime.Now.Ticks + Path.GetExtension(dialog.FileName).ToLowerInvariant();
             File.Copy(dialog.FileName, Path.Combine(NewsSettings.ImageFolder, name), true);
-            entry.Image = name;
+            if (tile) entry.TileImage = name; else entry.Image = name;
             NewsNote = "Picture added. Press Save to put it in the game.";
         }
         catch (Exception ex)
