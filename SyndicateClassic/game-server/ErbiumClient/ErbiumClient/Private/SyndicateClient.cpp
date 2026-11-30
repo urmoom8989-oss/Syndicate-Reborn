@@ -3038,6 +3038,28 @@ namespace {
         }
     };
     bool ConsoleLobbyUp() { static LobbyWatch Watch; return Watch.Up(); }
+    // Past sign-in in this run of the game, for 5 seconds. The lobby map and its top bar are already there on the
+    // sign-in screen, so they cannot tell sign-in from the lobby: on 8.50 the console was created a second before
+    // sign-in finished, and the game stopped on an empty "Text Block" screen with no game mode screen. The game asks
+    // for its athena profile only once it is in the lobby, and the backend then writes lobby-signed-in.txt in the
+    // ProjectTilted folder (Utils/syndicateLobbySignal.js); it counts when it is newer than this process. No file (a
+    // backend on another PC): never, so the console waits for the first match and the tiles keep their names.
+    bool SignedInLobby() {
+        static ULONGLONG SignedAt = 0, NextCheck = 0;
+        const ULONGLONG Now = GetTickCount64();
+        if (SignedAt) return Now - SignedAt >= 5000;
+        if (Now < NextCheck) return false;
+        NextCheck = Now + 1000;
+        auto File = DataFile(L"lobby-signed-in.txt");
+        WIN32_FILE_ATTRIBUTE_DATA Data{};
+        if (File.empty() || !GetFileAttributesExW(File.c_str(), GetFileExInfoStandard, &Data)) return false;
+        FILETIME Created{}, Exited{}, Kernel{}, User{};
+        if (!GetProcessTimes(GetCurrentProcess(), &Created, &Exited, &Kernel, &User)) return false;
+        if (CompareFileTime(&Data.ftLastWriteTime, &Created) <= 0) return false;
+        SignedAt = Now;
+        Log("lobby: signed in (the game asked for its athena profile)");
+        return false;
+    }
     struct ConsoleKey { FName KeyName; void* Details[2]; }; // FKey: FName + TSharedPtr<FKeyDetails>, 0x18 bytes on every UE4 build
     void ConsoleTick() {
         static int State = 0; // 0 = working, -1 = stopped (logged why)
@@ -3056,9 +3078,10 @@ namespace {
             static WorldSettle Settle; if (!WorldSettled(Settle, 3000)) return; // not while a map is still loading
             // Never during sign-in. Creating the console on the sign-in screen (the lobby map is already loaded there)
             // stopped Seasons 1 to 9 after sign-in on an empty "Text Block" screen: the game never moved on to the game
-            // mode screen. In the lobby map it waits for the lobby itself (its top bar, which sign-in never has); a
-            // season without that top bar gets its console in the first match instead.
-            if (StoreObjectName(ViewportWorld()).find("Frontend") != std::string::npos && !ConsoleLobbyUp()) return;
+            // mode screen. The top bar is already there during sign-in too (8.50 broke that way), so in the lobby map it
+            // also waits until the backend saw the game ask for its athena profile (SignedInLobby); without that it gets
+            // its console in the first match instead.
+            if (StoreObjectName(ViewportWorld()).find("Frontend") != std::string::npos && (!SignedInLobby() || !ConsoleLobbyUp())) return;
             const UClass* Class = Engine->ConsoleClass;
             if (!Class) Class = FindClass("Console");
             if (!Class || !FindLibFunction("GameplayStatics", "SpawnObject")) { State = -1; Log("console: this build has no console class or SpawnObject; console off"); return; }
@@ -3157,7 +3180,7 @@ namespace {
         if (Names.empty()) { InterlockedExchange(&RenameDue, -1); return; }
         static WorldSettle Settle; if (!WorldSettled(Settle, 3000)) return; // not while a map is still loading
         static LobbyWatch Lobby;
-        if (StoreObjectName(ViewportWorld()).find("Frontend") == std::string::npos || !Lobby.Up()) return; // the lobby, not sign-in
+        if (StoreObjectName(ViewportWorld()).find("Frontend") == std::string::npos || !SignedInLobby() || !Lobby.Up()) return; // the lobby, not sign-in
         InterlockedExchange(&RenameDue, -1); // once per game, whatever happens below
         const UClass* PlaylistClass = FindClass("FortPlaylistAthena");
         if (!PlaylistClass) { Log("remade modes: no playlist class in this build; tiles keep their own names"); return; }
