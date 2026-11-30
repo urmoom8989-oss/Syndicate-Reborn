@@ -7,6 +7,7 @@ const require=createRequire(import.meta.url);
 const playlists=require('../../Matchmaker/playlists.cjs');
 const teamFill=require('../../Matchmaker/fill.cjs');
 import {remoteHost,prepareRemote,startLanBridge} from '../Utils/syndicateLan.js';
+import {addressForRequest} from '../Utils/syndicateLanAddress.js';
 import {modeEnabled,modeName,stwEnabledFor} from '../Utils/syndicateSeasonModes.js';
 import {stwTutorialEntry} from '../Utils/syndicateStwDev.js';
 import jwt from 'jsonwebtoken';
@@ -29,13 +30,15 @@ function makeId() {
   return uuidv4().replace(/-/gi, "").toUpperCase();
 }
 
-function getMatchmakerIp() {
+function getMatchmakerIp(req) {
   const raw = (process.env.MATCHMAKER_IP || "127.0.0.1:81").trim();
-  if (raw.startsWith("ws://") || raw.startsWith("wss://")) return raw;
-  return `ws://${raw}`;
+  const url = new URL(raw.startsWith("ws://") || raw.startsWith("wss://") ? raw : `ws://${raw}`);
+  // A device on the home network (Syndicate for Mac) gets this PC's address instead of 127.0.0.1.
+  url.hostname = addressForRequest(req, url.hostname);
+  return url.href;
 }
 
-function getGameServerInfo() {
+function getGameServerInfo(req) {
   const remote=remoteHost();if(remote)return {serverAddress:remote,serverPort:7777};
   const firstServer = (process.env.GAMESERVER_IP || "127.0.0.1:7777")
     .split(",")
@@ -43,7 +46,7 @@ function getGameServerInfo() {
     .find((entry) => entry.length > 0);
 
   const parts = (firstServer || "127.0.0.1:7777").split(":");
-  const serverAddress = parts[0] || "127.0.0.1";
+  const serverAddress = addressForRequest(req, parts[0] || "127.0.0.1");
   const parsedPort = Number(parts[1]);
   // Fast queue: the live match server may be on 7778 (server.json); the address stays the configured one.
   const serverPort = playlists.hostPort() ?? (Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 7777);
@@ -154,7 +157,7 @@ app.get(
     global.syndicateArenaQueue??={};global.syndicateArenaQueue[req.user.accountId]={eventId:req.query['player.option.tournamentId']||'',windowId:req.query['player.option.windowId']||''};
 
     res.json({
-      serviceUrl: (()=>{const url=new URL(getMatchmakerIp()); if(!url.pathname)url.pathname="/"; url.searchParams.set("ticket",ticket.id); return url.href;})(),
+      serviceUrl: (()=>{const url=new URL(getMatchmakerIp(req)); if(!url.pathname)url.pathname="/"; url.searchParams.set("ticket",ticket.id); return url.href;})(),
       ticketType: "mms-player",
       payload: "69=",
       signature: "420=",
@@ -191,7 +194,7 @@ app.get(
       // Season 4 party bots invited by this player join their team in the match.
       if(clientBuild(req.headers['user-agent'])==='4.5'){const me=members.find(m=>m.accountId===req.user.accountId)||await User.findOne({accountId:req.user.accountId}).select('username').lean();if(me)writePartyBotsFor(req.user.accountId,me.username,playlists.runtime,live.Pid);}
     }
-    const gameServerInfo = getGameServerInfo();
+    const gameServerInfo = getGameServerInfo(req);
 
     res.json({
       id: req.params.sessionId,
@@ -296,8 +299,8 @@ async function noteStwTutorial(req) {
   } catch {}
 }
 // The session the client searched for, with every criterion it searched by, pointing at the local match server.
-function stwSession(body) {
-  const info = getGameServerInfo();
+function stwSession(body, req) {
+  const info = getGameServerInfo(req);
   const attributes = {REGION_s: 'NA', SUBREGION_s: 'NA', ALLOWBROADCASTING_b: true, DCID_s: 'SYNDICATE-STW', tenant_s: 'Fortnite',
     TENANT_s: 'Fortnite', MATCHMAKINGPOOL_s: 'Any', STORMSHIELDDEFENSETYPE_i: 0, HOTFIXVERSION_i: 0, BEACONPORT_i: 15009,
     ADDRESS_s: info.serverAddress};
@@ -349,7 +352,7 @@ app.post("/fortnite/api/matchmaking/session/matchMakingRequest", async (req, res
         if (searching) console.log('[Syndicate STW] the Save the World server is not up yet; answered with no sessions');
         return res.json([]);
       }
-      const session = stwSession(req.body);
+      const session = stwSession(req.body, req);
       await noteStwTutorial(req);
       console.log(`[Syndicate STW] offering the Save the World server (PID ${host.Pid}): ${JSON.stringify(session.attributes)}`);
       return res.json([session]);
@@ -364,7 +367,7 @@ app.post("/fortnite/api/matchmaking/session/matchMakingRequest", async (req, res
     return res.json([]);
   }
   if (stwOn && wantsEmpty) {
-    const info = getGameServerInfo();
+    const info = getGameServerInfo(req);
     const region = (req.body.criteria.find(c => c?.key === 'REGION_s')?.value) || 'NA';
     const session = {
       // Epic ids are plain 32-character hex. A prefixed id made the client reject the session

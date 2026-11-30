@@ -405,6 +405,120 @@ static int ApplySyndicateItemStyles(AFortPlayerControllerAthena* PC, AFortPlayer
     return Applied;
 }
 
+// Chapter 2: the game tells the match server each streaming level it has loaded (ServerUpdateLevelVisibility, and on
+// some builds ServerUpdateMultipleLevelsVisibility). The levels of the game's feature packs (/Lager/, /Hoagie/,
+// /Valet/ ...) only exist on a match server once it has loaded its hotfixable features, about 30 s after it starts (it
+// waits for Epic's servers first). A player who joined before that reported a level the server did not know
+// ("Invalid package name: /Lager/Maps/... Path does not start with a valid root"), the report failed validation and
+// the server closed the connection the moment the map had loaded: every 13.40 match ended at once ("match ended
+// (left)"). Such reports are now held, and given to the server again once it has that level (SyndicateLevelReportTick).
+// Printed as "[Syndicate] Level report:".
+struct SyndicateHeldLevel { UObject* PC=nullptr; int32 Index=-1; std::vector<uint8> Params; std::string Name; ULONGLONG Since=0; };
+static std::vector<SyndicateHeldLevel> SyndicateHeldLevels;
+static void (*SyndicateLevelReportOG)(UObject*, FFrame&, void*) = nullptr;
+static void (*SyndicateLevelReportsOG)(UObject*, FFrame&, void*) = nullptr;
+static UFunction* SyndicateLevelReportFn = nullptr;
+static int SyndicateLevelInfoSize = 0;
+static uint32 SyndicateLevelPackageOffset = 0;
+
+static std::string SyndicateLevelName(const uint8* Info)
+{
+    return std::string(GetFromOffset<FName>(Info, SyndicateLevelPackageOffset).ToString().c_str());
+}
+
+// The server has this level (its package is loaded), or it is under a root every server knows.
+static bool SyndicateServerHasLevel(const std::string& Name)
+{
+    for (auto Root : { "/Game/", "/Engine/", "/Script/", "/Temp/", "/Memory/" })
+        if (Name.rfind(Root, 0) == 0) return true;
+    static auto PackageClass = FindClass("Package");
+    std::wstring Wide(Name.begin(), Name.end());
+    return PackageClass && StaticFindObject(Wide.c_str(), PackageClass) != nullptr;
+}
+
+static void SyndicateHoldLevel(UObject* PC, const uint8* Info, const std::string& Name)
+{
+    if (!SyndicateLevelReportFn || SyndicateHeldLevels.size() >= 512) return;
+    SyndicateHeldLevel Held;
+    Held.PC = PC; Held.Index = PC->Index; Held.Name = Name; Held.Since = GetTickCount64();
+    Held.Params.assign((std::max)((size_t)SyndicateLevelReportFn->GetParamsNamed().Size, (size_t)SyndicateLevelInfoSize), 0);
+    memcpy(Held.Params.data(), Info, SyndicateLevelInfoSize);
+    SyndicateHeldLevels.push_back(std::move(Held));
+    static int Logged = 0;
+    if (Logged++ < 20) printf("[Syndicate] Level report: %s is not loaded on this server yet; held until it is\n", Name.c_str());
+}
+
+static void SyndicateLevelReport(UObject* Context, FFrame& Stack, void* Result)
+{
+    // A report from the network carries its parameters in Locals (no script code to step through).
+    if (Context && !Stack.Code && Stack.Locals && SyndicateLevelInfoSize > 0) {
+        auto Name = SyndicateLevelName(Stack.Locals);
+        if (!SyndicateServerHasLevel(Name)) { SyndicateHoldLevel(Context, Stack.Locals, Name); return; }
+    }
+    SyndicateLevelReportOG(Context, Stack, Result);
+}
+
+static void SyndicateLevelReports(UObject* Context, FFrame& Stack, void* Result)
+{
+    if (Context && !Stack.Code && Stack.Locals && SyndicateLevelInfoSize > 0) {
+        auto& List = *(TArray<uint8>*)Stack.Locals; // TArray<FUpdateLevelVisibilityLevelInfo>
+        int Kept = 0;
+        for (int I = 0; I < List.Num(); ++I) {
+            uint8* Info = &List.Get(I, SyndicateLevelInfoSize);
+            auto Name = SyndicateLevelName(Info);
+            if (!SyndicateServerHasLevel(Name)) { SyndicateHoldLevel(Context, Info, Name); continue; }
+            if (Kept != I) memmove(&List.Get(Kept, SyndicateLevelInfoSize), Info, SyndicateLevelInfoSize);
+            ++Kept;
+        }
+        if (Kept != List.Num()) {
+            GetFromOffset<int32>(&List, 8) = Kept; // ArrayNum: the rest are held
+            if (Kept == 0) return;
+        }
+    }
+    SyndicateLevelReportsOG(Context, Stack, Result);
+}
+
+static void SyndicateHookLevelReports()
+{
+    if (VersionInfo.FortniteVersion < 11) return;
+    auto Info = FindStruct("UpdateLevelVisibilityLevelInfo");
+    auto PC = DefaultObjImpl("PlayerController");
+    if (!Info || !PC) { printf("[Syndicate] Level report: not hooked (no level info struct or controller)\n"); return; }
+    SyndicateLevelInfoSize = Info->GetPropertiesSize();
+    auto Off = Info->GetOffset("PackageName");
+    SyndicateLevelPackageOffset = Off == uint32(-1) ? 0 : Off;
+    if (SyndicateLevelInfoSize <= 0 || SyndicateLevelInfoSize > 256) { SyndicateLevelInfoSize = 0; return; }
+    SyndicateLevelReportFn = PC->GetFunction("ServerUpdateLevelVisibility");
+    if (SyndicateLevelReportFn && SyndicateLevelReportFn->GetParamsNamed().Size >= SyndicateLevelInfoSize)
+        Utils::ExecHook(SyndicateLevelReportFn, (void*)SyndicateLevelReport, SyndicateLevelReportOG);
+    else SyndicateLevelReportFn = nullptr;
+    if (auto Many = PC->GetFunction("ServerUpdateMultipleLevelsVisibility"))
+        Utils::ExecHook(Many, (void*)SyndicateLevelReports, SyndicateLevelReportsOG);
+    printf("[Syndicate] Level report: hooked (%d-byte level info)\n", SyndicateLevelInfoSize);
+}
+
+// Gives the server the held reports of levels it has loaded since (twice a second).
+void SyndicateLevelReportTick()
+{
+    if (SyndicateHeldLevels.empty() || !SyndicateLevelReportFn) return;
+    static ULONGLONG Next = 0;
+    const ULONGLONG Now = GetTickCount64();
+    if (Now < Next) return;
+    Next = Now + 500;
+    for (size_t I = 0; I < SyndicateHeldLevels.size();) {
+        auto& Held = SyndicateHeldLevels[I];
+        const bool Alive = Held.Index >= 0 && Held.Index < TUObjectArray::Num() && TUObjectArray::GetObjectByIndex(Held.Index) == Held.PC;
+        if (!Alive || Now - Held.Since > 15 * 60 * 1000) { SyndicateHeldLevels.erase(SyndicateHeldLevels.begin() + I); continue; }
+        if (!SyndicateServerHasLevel(Held.Name)) { ++I; continue; }
+        auto Params = std::move(Held.Params);
+        auto Name = Held.Name;
+        auto PC = Held.PC;
+        SyndicateHeldLevels.erase(SyndicateHeldLevels.begin() + I);
+        PC->ProcessEvent(SyndicateLevelReportFn, Params.data());
+        printf("[Syndicate] Level report: %s given to the server now that it has it\n", Name.c_str());
+    }
+}
+
 // Remember each human's applied outfit. Some zones (Season X Tilted Town) make
 // the game re-run its own customization, which has no MCP profile here and
 // falls back to default parts; the watchdog puts the selected outfit back.
@@ -4578,6 +4692,7 @@ void AFortPlayerControllerAthena::PostLoadHook()
 	//}
 
 	Utils::ExecHook(GetDefaultObj()->GetFunction("ServerAcknowledgePossession"), ServerAcknowledgePossession);
+	SyndicateHookLevelReports(); // Chapter 2: reports of levels the server has not loaded yet are held, not refused
 	Utils::ExecHook(GetDefaultObj()->GetFunction("ServerExecuteInventoryItem"), ServerExecuteInventoryItem_);
 	Utils::ExecHook(GetDefaultObj()->GetFunction("ServerExecuteInventoryWeapon"), ServerExecuteInventoryWeapon); // S9 shenanigans
 

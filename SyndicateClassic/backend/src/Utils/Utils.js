@@ -827,7 +827,7 @@ export default class Utils {
       // The bundles the launcher put in the STORE tab (syndicateStoreBundles.js; paid with Syndicate Rewards too). They
       // come before the V-Bucks packs, so the STORE tab shows them on the other side from the packs, as the game's own
       // starter packs were.
-      const bundles = bundleStorefront();
+      const bundles = bundleStorefront(undefined, clientBuild(userAgent));
       if (bundles) storefronts.push(bundles);
       storefronts.push(vbucksStorefront(clientBuild(userAgent),hiddenVbucksPacks()));
       // EXPERIMENT (dev builds, Season 3 only): a placeholder real-money Starter Pack, to test whether the

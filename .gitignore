@@ -36,3 +36,6 @@ node_modules/
 syndicate.pfx
 .env
 Launcher/SyndicateLauncher/bin/**/Mapping.xml
+
+# Syndicate for Mac build output
+Mac/build/

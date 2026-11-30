@@ -900,6 +900,23 @@ namespace SyndicateChallengeData
         char Line[120]; snprintf(Line, sizeof(Line), "cosmetics: listed %d playlists for season %d\n", Count, Season); SyndicateChallengeLog(Line);
     }
 
+    // Every store display asset in this build (Runtime\Server\cosmetics\display-assets-season-N.txt, one "name path"
+    // per line; FortMtxOfferData, the DA_ assets a catalog entry's displayAssetPath names). The backend picks a STORE
+    // tab pack's picture from it (syndicateStoreBundles.js): an item shop picture of an outfit is drawn small at the
+    // bottom of a STORE tab card, the game's own pack pictures fill it.
+    static void DumpDisplayAssets(int Season)
+    {
+        auto Folder = ServerFolder(); if (Folder.empty()) return;
+        Folder += L"cosmetics"; CreateDirectoryW(Folder.c_str(), nullptr);
+        auto File = Folder + L"\\display-assets-season-" + std::to_wstring(Season) + L".txt";
+        if (GetFileAttributesW(File.c_str()) != INVALID_FILE_ATTRIBUTES) return; // once per build
+        std::string Out; int Count = 0;
+        for (auto& A : AssetsOfClass(L"FortMtxOfferData")) { Out += A.Name + " " + std::string(A.Path.begin(), A.Path.end()) + "\n"; ++Count; }
+        if (!Count) return;
+        { std::ofstream Stream(File, std::ios::binary | std::ios::trunc); Stream << Out; }
+        char Line[120]; snprintf(Line, sizeof(Line), "cosmetics: listed %d store display assets for season %d\n", Count, Season); SyndicateChallengeLog(Line);
+    }
+
     // Styles of every outfit, for "Unlock all cosmetics" (all styles owned):
     // Runtime\Server\cosmetics\styles-season-N.json = {"AthenaCharacter:CID_...":[{"channel":"Material","options":["Mat1",...]}]}.
     // Loading the outfit definitions is spread over many ticks (about 6 ms per tick) so the server
@@ -981,6 +998,7 @@ namespace SyndicateChallengeData
         DumpCosmetics(Season);
         DumpHeroes(Season);
         DumpPlaylists(Season);
+        DumpDisplayAssets(Season);
         StartStyleExport(Season);
         auto Folder = ServerFolder(); if (Folder.empty()) return;
         Folder += L"challenge-data"; CreateDirectoryW(Folder.c_str(), nullptr);

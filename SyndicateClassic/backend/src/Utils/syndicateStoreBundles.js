@@ -8,6 +8,7 @@
 // price engine), paid with Syndicate Rewards on Syndicate's checkout page (Routes/syndicateCheckout.js); Place Order
 // adds its items. Ids are Syndicate's own (app-SyndicateBundle-<id>), never Epic's.
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {catalog} from './syndicatePassShop.js';
@@ -50,10 +51,36 @@ export function bundleFor(id){
  return allBundles().find(p=>offerIdFor(p)===id.toUpperCase())||null;
 }
 const firstOf=(p,type)=>p.rewards.map(r=>r.templateId).find(t=>t.startsWith(type+':'))?.split(':')[1];
-// The picture the STORE tab shows: the featured art of the bundle's first outfit (or other first item).
-function displayAsset(p){
- const id=firstOf(p,'AthenaCharacter')||firstOf(p,'AthenaPickaxe')||firstOf(p,'AthenaGlider')||p.rewards[0].templateId.split(':')[1];
- return `/Game/Catalog/DisplayAssets/DA_Featured_${id}.DA_Featured_${id}`;
+// The store display assets a build has (DA_ name -> path), exported by its match server
+// (Runtime/Server/cosmetics/display-assets-season-N.txt, "name path" lines). Empty until a match has run on the build.
+const SEASON_OF_BUILD={'1.11':2,'2.5':2,'3.5.1':3,'4.5':4,'5.10':5,'6.20':6,'7.40':7,'8.50':8,'9.40':9,'10.31':10,'10.40':10,'11.00':11,'12.50':12,'13.40':13};
+const assetCache=new Map();
+export function displayAssetsFor(build,dir=fileURLToPath(new URL('../../../Runtime/Server/cosmetics/',import.meta.url))){
+ const season=SEASON_OF_BUILD[String(build||'')];if(!season)return new Map();
+ const file=path.join(dir,'display-assets-season-'+season+'.txt');
+ let stamp=0;try{stamp=fs.statSync(file).mtimeMs;}catch{return new Map();}
+ const hit=assetCache.get(file);if(hit?.stamp===stamp)return hit.map;
+ const map=new Map();
+ try{for(const line of fs.readFileSync(file,'utf8').split(/\r?\n/)){const [name,asset]=line.trim().split(/\s+/);if(/^DA_\w+$/.test(name||'')&&/^\/Game\/[\w/.-]+$/.test(asset||''))map.set(name,asset);}}catch{}
+ assetCache.set(file,{stamp,map});
+ return map;
+}
+const squash=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+// The picture the STORE tab shows. An item shop picture of an outfit (DA_Featured_<outfit>) is drawn small at the
+// bottom of a STORE tab card, so the game's own picture of the pack comes first when the build has one (a display
+// asset named after the pack, "Dark Reflections" -> DA_..._DarkReflections...); then the item shop picture of its
+// first outfit (or other item) the build has; with no export yet, the first outfit's as before.
+export function displayAsset(p,assets=new Map()){
+ const key=squash(String(p.title||p.id).replace(/\b(pack|bundle|set)\b/gi,''));
+ const names=[...assets.keys()];
+ if(key.length>=4){
+  const named=names.filter(n=>squash(n).includes(key));
+  const best=named.find(n=>/bundle|pack|starter/i.test(n))||named[0];
+  if(best)return assets.get(best);
+ }
+ const ids=[firstOf(p,'AthenaCharacter'),firstOf(p,'AthenaPickaxe'),firstOf(p,'AthenaGlider'),...p.rewards.map(r=>r.templateId.split(':')[1])].filter(Boolean);
+ for(const id of ids){const name='DA_Featured_'+id;const found=names.find(n=>n.toLowerCase()===name.toLowerCase());if(found)return assets.get(found);}
+ return `/Game/Catalog/DisplayAssets/DA_Featured_${ids[0]}.DA_Featured_${ids[0]}`;
 }
 // The pack's items by name ("Wavebreaker, Dry Bag, Swell Striker"), for the STORE tab's details text.
 const itemNames=p=>p.rewards.map(r=>{const id=(r.templateId.split(':')[1]||r.templateId);return names[id.toLowerCase()]||id.replace(/_/g,' ');});
@@ -61,9 +88,10 @@ const detailsText=p=>{const list=itemNames(p);return (p.description?p.descriptio
 export const bundleTitle=p=>String(p.title||p.id).replace(/\s*•\s*/g,' - ').split(' ').map(w=>w.length>1?w[0]+w.slice(1).toLowerCase():w).join(' ');
 
 // The STORE tab's bundle storefront (real-money offers, like CurrencyStorefront). Null when no bundle is picked.
-export function bundleStorefront(settings){
+export function bundleStorefront(settings,build=''){
  const list=storeBundles(settings);
  if(!list.length)return null;
+ const assets=displayAssetsFor(build);
  return {name:'BRStarterKits',catalogEntries:list.map((p,i)=>{
   const meta=[['SectionId','Featured'],['TileSize','Normal'],['BannerOverride','Bundle']];
   const outfit=p.rewards.find(r=>/^AthenaCharacter:/i.test(r.templateId));
@@ -79,7 +107,7 @@ export function bundleStorefront(settings){
    
    // The details text lists the items (the game shows no item list of its own for a real-money pack).
    title:bundleTitle(p),shortDescription:itemNames(p).join(', '),description:detailsText(p),
-   displayAssetPath:displayAsset(p),
+   displayAssetPath:displayAsset(p,assets),
    itemGrants:p.rewards.map(r=>({templateId:r.templateId,quantity:r.quantity||1})),fulfillmentIds:[]
   };
  })};
