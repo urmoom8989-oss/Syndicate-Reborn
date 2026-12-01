@@ -989,6 +989,57 @@ namespace SyndicateChallengeData
         StyleExport.List.clear(); StyleExport.Json.clear();
     }
 
+    // Every style token (VTID_...) of the build: which cosmetic and style it unlocks, in
+    // Runtime\Server\cosmetics\variant-tokens-season-N.json = {"version":"13.40","tokens":{"vtid_655_...":{"item":
+    // "AthenaCharacter:CID_...","channel":"Cosmetics.Variant.Channel.Progressive","tag":"Cosmetics.Variant.Property.Stage2"}}}.
+    // Battle Pass tiers hand out some styles as bare tokens (13.40 tiers 50 and 100); the backend adds the style to the
+    // cosmetic from this list (syndicateVariantTokens.js), or the style stayed locked. Loaded a few at a time like the
+    // style export, once per build version.
+    struct TokenExportState { bool Done = true; size_t Next = 0; std::vector<Asset> List; std::string Json; int Count = 0; int Season = 0; std::wstring File; std::string Version; };
+    static TokenExportState TokenExport;
+    static void StartTokenExport(int Season)
+    {
+        if (VersionInfo.FortniteVersion < 4.0) return; // no style tokens before Season 4
+        auto Folder = ServerFolder(); if (Folder.empty()) return;
+        Folder += L"cosmetics"; CreateDirectoryW(Folder.c_str(), nullptr);
+        auto File = Folder + L"\\variant-tokens-season-" + std::to_wstring(Season) + L".json";
+        char VersionText[32]; snprintf(VersionText, sizeof(VersionText), "%.2f", VersionInfo.FortniteVersion);
+        { std::ifstream Existing(File); std::string Head((std::istreambuf_iterator<char>(Existing)), {}); if (Head.find(std::string("\"version\":\"") + VersionText + "\"") != std::string::npos) return; }
+        TokenExport = TokenExportState{}; TokenExport.Done = false; TokenExport.Season = Season; TokenExport.File = File; TokenExport.Version = VersionText;
+        TokenExport.List = AssetsOfClass(L"FortVariantTokenType");
+        TokenExport.Json = "{";
+    }
+    static void TokenExportStep()
+    {
+        if (TokenExport.Done) return;
+        static auto Class = FindClass("FortVariantTokenType");
+        LARGE_INTEGER Freq, Start, Now; QueryPerformanceFrequency(&Freq); QueryPerformanceCounter(&Start);
+        while (Class && TokenExport.Next < TokenExport.List.size())
+        {
+            QueryPerformanceCounter(&Now);
+            if (double(Now.QuadPart - Start.QuadPart) * 1000.0 / double(Freq.QuadPart) > 4.0) return;
+            auto& A = TokenExport.List[TokenExport.Next++];
+            if (A.Name.empty()) continue;
+            auto Token = LoadPath(A.Path, Class); if (!Token) continue;
+            auto ItemOffset = Token->GetOffset("cosmetic_item"), ChannelOffset = Token->GetOffset("VariantChanelTag"), TagOffset = Token->GetOffset("VariantNameTag");
+            if (ItemOffset == uint32(-1) || ChannelOffset == uint32(-1) || TagOffset == uint32(-1)) continue;
+            auto Item = GetFromOffset<UObject*>(Token, ItemOffset); if (!Item || !Item->Class) continue;
+            auto Type = Str(Item->Class->Name);
+            for (auto Suffix : { "ItemDefinition", "Definition" }) { auto At = Type.rfind(Suffix); if (At != std::string::npos && At + strlen(Suffix) == Type.size()) { Type.resize(At); break; } }
+            auto Channel = Str(GetFromOffset<FGameplayTag>(Token, ChannelOffset).TagName), Tag = Str(GetFromOffset<FGameplayTag>(Token, TagOffset).TagName);
+            if (Channel.empty() || Tag.empty() || Channel == "None" || Tag == "None") continue;
+            TokenExport.Json += (TokenExport.Count++ ? "," : "") + std::string("\"") + Esc(Lower(A.Name)) + "\":{\"item\":\"" + Esc(Type + ":" + Str(Item->Name)) +
+                "\",\"channel\":\"" + Esc(Channel) + "\",\"tag\":\"" + Esc(Tag) + "\"}";
+        }
+        TokenExport.Done = true; TokenExport.Json += "}";
+        if (!TokenExport.Count) return;
+        auto Temp = TokenExport.File + L".tmp";
+        { std::ofstream Stream(Temp, std::ios::binary | std::ios::trunc); Stream << "{\"version\":\"" << TokenExport.Version << "\",\"season\":" << TokenExport.Season << ",\"tokens\":" << TokenExport.Json << "}"; }
+        MoveFileExW(Temp.c_str(), TokenExport.File.c_str(), MOVEFILE_REPLACE_EXISTING);
+        char Line[160]; snprintf(Line, sizeof(Line), "cosmetics: exported %d style tokens for season %d\n", TokenExport.Count, TokenExport.Season); SyndicateChallengeLog(Line);
+        TokenExport.List.clear(); TokenExport.Json.clear();
+    }
+
     static void Dump()
     {
         int Season = SeasonNumber(); if (VersionInfo.FortniteVersion == 1.72) Season = 0; // pre-season
@@ -1000,6 +1051,7 @@ namespace SyndicateChallengeData
         DumpPlaylists(Season);
         DumpDisplayAssets(Season);
         StartStyleExport(Season);
+        StartTokenExport(Season);
         auto Folder = ServerFolder(); if (Folder.empty()) return;
         Folder += L"challenge-data"; CreateDirectoryW(Folder.c_str(), nullptr);
         // Every quest name this build has (to see how a season names its challenges), once per build.
@@ -1259,6 +1311,7 @@ void SyndicateChallengeTick(float DeltaSeconds)
     Elapsed += DeltaSeconds; Flush += DeltaSeconds;
     if (!Dumped && Elapsed > 12.f) { Dumped = true; Dump(); }
     StyleExportStep();
+    if (StyleExport.Done) TokenExportStep(); // after the styles, so the two never share a tick
     if (Flush < 3.f) return;
     Flush = 0;
     for (auto& [Actor, List] : Pending)

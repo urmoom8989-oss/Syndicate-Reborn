@@ -1,6 +1,7 @@
 import {syncXpBoosts} from './syndicateXpBoosts.js';
 import {ensureSeason2Shields} from './syndicateSeason2Shields.js';
-const fields=new Set(['level','xp','xp_overflow','book_level','book_xp','book_purchased','season_match_boost','season_friend_match_boost','season_update','rested_xp','rested_xp_overflow','rested_xp_mult','rested_xp_exchange','purchased_battle_pass_tier_offers','quest_manager','daily_rewards','party_assist_quest']);
+// arena_hype: Arena Hype and division are per season (syndicateArena.js).
+const fields=new Set(['arena_hype','level','xp','xp_overflow','book_level','book_xp','book_purchased','season_match_boost','season_friend_match_boost','season_update','rested_xp','rested_xp_overflow','rested_xp_mult','rested_xp_exchange','purchased_battle_pass_tier_offers','quest_manager','daily_rewards','party_assist_quest']);
 const scoped=k=>fields.has(k)||/^tilted_season[0-9]+_/.test(k)||/^tilted_(challenge|quest)/.test(k);
 const seasonalItem=i=>/^(Quest|ChallengeBundle|ChallengeBundleSchedule|Token):/i.test(i.templateId||'');
 const clone=x=>JSON.parse(JSON.stringify(x));

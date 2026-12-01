@@ -656,14 +656,14 @@ router.get('/tilted/arena/live',safe(async(req,res)=>{
   for(const [k,v] of arenaBaselines)if(Date.now()-v.at>6*60*60*1000)arenaBaselines.delete(k);
  }
  const baseline=arenaBaselines.get(key).hype;
- // Same rules as applyArenaHype: each elimination +20 as it happens, then placement minus the bus
- // fare of the division reached after those eliminations, never below that division's floor.
+ // Same rules as applyArenaHype: the bus fare of the division the match started in, each elimination +20 as it
+ // happens, then placement, never below the division's floor.
  const afterKills=baseline+kills*20;
  const division=arenaDivision(afterKills);
  const floor=division>1?arenaThresholds[division-2]:0;
  // Placement Hype: final once eliminated (or won); while alive, the milestones already survived.
  const placement=place>0?placementHype(place):(alive>0?placementHype(alive>25?0:alive<=5?5:alive<=15?15:25):0);
- const fare=arenaBusFare(division);
+ const fare=arenaBusFare(arenaDivision(baseline));
  const hype=Math.max(floor,afterKills+placement-fare);
  const now=arenaDivision(hype);
  res.json({active:true,season:live.season,phase:live.phase,alive,started:live.started,kills,place,

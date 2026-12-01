@@ -3961,6 +3961,9 @@
                                                                 <TextBox Style="{StaticResource GlassTextBox}" Width="80" Margin="8,0,0,0" Text="{Binding LiveEventTime, UpdateSourceTrigger=PropertyChanged}"
                                                                          ToolTip="Time, 24-hour, for example 20:00" AutomationProperties.Name="Event time" />
                                                                 <TextBlock Text="your PC's time, 24-hour" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                                <Button Style="{StaticResource GhostButton}" Height="32" Padding="12,0" Margin="12,0,0,0" Command="{Binding LiveEventSoonCommand}"
+                                                                        Content="Start in 15 min" FontSize="11" ToolTip="Hold the event 15 minutes from now: its mode card shows in the lobby right away"
+                                                                        AutomationProperties.Name="Start the live event 15 minutes from now" />
                                                             </StackPanel>
                                                         </DockPanel>
                                                         <DockPanel Margin="0,0,0,4">

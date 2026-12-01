@@ -36,7 +36,26 @@ public sealed partial class MainViewModel
     private string _liveEventTime = "";
     private FloodChoice? _floodChoice;
     private ImageSource? _liveEventPicture;
-    private ICommand? _chooseLiveEventImage, _clearLiveEventImage;
+    private ICommand? _chooseLiveEventImage, _clearLiveEventImage, _liveEventSoon;
+    /// <summary>
+    /// Sets the event to start 15 minutes from now, so its lobby (and its mode card) opens at once: the card only shows
+    /// from 30 minutes before the set time to an hour after it, and a time already past shows nothing.
+    /// </summary>
+    public ICommand LiveEventSoonCommand => _liveEventSoon ??= new RelayCommand(() =>
+    {
+        var at = DateTime.Now.AddMinutes(15);
+        _liveEventDate = at.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        _liveEventTime = at.ToString("HH:mm", CultureInfo.InvariantCulture);
+        OnPropertyChanged(nameof(LiveEventDate));
+        OnPropertyChanged(nameof(LiveEventTime));
+        _settings.LiveEvent.At = at.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+        if (!_settings.LiveEvent.Enabled)
+        {
+            _settings.LiveEvent.Enabled = true;
+            OnPropertyChanged(nameof(LiveEventEnabled));
+        }
+        SaveLiveEvent();
+    });
 
     public ICommand ChooseLiveEventImageCommand => _chooseLiveEventImage ??= new RelayCommand(ChooseLiveEventImage);
     public ICommand ClearLiveEventImageCommand => _clearLiveEventImage ??= new RelayCommand(() =>
@@ -176,7 +195,7 @@ public sealed partial class MainViewModel
                 return "Event lobby open: only " + mode + ", no damage, no storm. " + (choice?.Event ?? "The event") + " starts in " + Span(left) + "." + note;
             if (-left.TotalMinutes <= LiveEvent.MinutesAfter)
                 return (choice?.Event ?? "The event") + " has started. The event lobby stays open until " + at.Value.AddMinutes(LiveEvent.MinutesAfter).ToString("h:mm tt", CultureInfo.CurrentCulture) + "." + note;
-            return "This event's time has passed. Set a new time to hold it again." + note;
+            return "This event's time has passed, so its mode card does not show. Set a new time, or press Start in 15 min to hold it again now." + note;
         }
     }
 

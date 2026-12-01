@@ -66,6 +66,22 @@ export function displayAssetsFor(build,dir=fileURLToPath(new URL('../../../Runti
  return map;
 }
 const squash=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+// An item's code name ("CID_513_Athena_Commando_M_CubePaintJonesy" -> "CubePaintJonesy").
+const codeName=id=>String(id||'').replace(/^(CID|BID|Pickaxe_ID|Glider_ID|EID|Umbrella|Wrap|Trails_ID|LSID)_\d+_/i,'').replace(/^Athena_Commando_[MF]_/i,'');
+// The code names a pack's own item shop bundle may be named after: what its outfits' names share at the start or the
+// end (4 letters or more: "CubePaint", "Eclipse"), then each outfit's name.
+const sharedStart=list=>{let shared=list[0]||'';for(const o of list.slice(1)){let i=0;while(i<shared.length&&i<o.length&&shared[i].toLowerCase()===o[i].toLowerCase())i++;shared=shared.slice(0,i);}return shared;};
+const reversed=t=>[...t].reverse().join('');
+export function bundleCodeNames(p){
+ const outfits=(p?.rewards||[]).map(r=>String(r.templateId||'')).filter(t=>/^AthenaCharacter:/i.test(t)).map(t=>codeName(t.split(':')[1]));
+ const out=[];
+ if(outfits.length>1){
+  const start=sharedStart(outfits),end=reversed(sharedStart(outfits.map(reversed)));
+  for(const shared of [start,end])if(shared.replace(/_/g,'').length>=4&&!out.includes(shared))out.push(shared);
+ }
+ for(const o of outfits)if(o.length>=4&&!out.includes(o))out.push(o);
+ return out;
+}
 // The picture the STORE tab shows. An item shop picture of an outfit (DA_Featured_<outfit>) is drawn small at the
 // bottom of a STORE tab card, so the game's own picture of the pack comes first when the build has one (a display
 // asset named after the pack, "Dark Reflections" -> DA_..._DarkReflections...); then the item shop picture of its
@@ -74,9 +90,18 @@ export function displayAsset(p,assets=new Map()){
  const key=squash(String(p.title||p.id).replace(/\b(pack|bundle|set)\b/gi,''));
  const names=[...assets.keys()];
  if(key.length>=4){
-  const named=names.filter(n=>squash(n).includes(key));
+  // Not a later pack of the same name ("FrozenLegends2Bundle" for Frozen Legends).
+  const named=names.filter(n=>{const at=squash(n).indexOf(key);return at>=0&&!/[0-9]/.test(squash(n)[at+key.length]||'');});
   const best=named.find(n=>/bundle|pack|starter/i.test(n))||named[0];
   if(best)return assets.get(best);
+ }
+ // The game's item shop bundle of the same items: Dark Reflections is CubePaintJonesy, CubePaintRedKnight and
+ // CubePaintWildcard, and 13.40 has DA_Featured_CubePaintBundle. Tried with the outfits' shared code name, then each
+ // outfit's own; the single-item picture below shows the art small at the bottom of a STORE tab card.
+ const bundleNames=names.filter(n=>/bundle|pack/i.test(n)&&!/^DA_MtxPack/i.test(n));
+ for(const code of bundleCodeNames(p)){
+  const found=bundleNames.find(n=>squash(n).includes(squash(code)));
+  if(found)return assets.get(found);
  }
  const ids=[firstOf(p,'AthenaCharacter'),firstOf(p,'AthenaPickaxe'),firstOf(p,'AthenaGlider'),...p.rewards.map(r=>r.templateId.split(':')[1])].filter(Boolean);
  for(const id of ids){const name='DA_Featured_'+id;const found=names.find(n=>n.toLowerCase()===name.toLowerCase());if(found)return assets.get(found);}

@@ -1605,7 +1605,9 @@ namespace SpectraBots
         std::wstring Playlist=FConfiguration::Playlist;
         const char* Mode=Playlist.find(L"Duo")!=std::wstring::npos?"duo":(Playlist.find(L"Squad")!=std::wstring::npos||Playlist.find(L"Trios")!=std::wstring::npos)?"squad":"solo";
         ResetHumanTelemetry();int Seconds=(int)HumanTelemetry[State].Seconds;
-        auto Json=std::string("{\"id\":\"")+Id+"\",\"username\":\""+Escaped+"\",\"kind\":\""+Kind+"\",\"mode\":\""+Mode+"\",\"place\":"+std::to_string(State->HasPlace()?int(State->Place):0)+",\"arena\":"+(Playlist.find(L"ShowdownAlt")!=std::wstring::npos?"true":"false")+",\"season\":"+std::to_string(EarlyChapterOne()?1:VersionInfo.FortniteVersion==1.10?1:(VersionInfo.FortniteVersion==1.11 || VersionInfo.FortniteVersion==2.5)?2:VersionInfo.FortniteVersion==3.5?3:VersionInfo.FortniteVersion==5.10?5:(VersionInfo.FortniteVersion>=6.0 && VersionInfo.FortniteVersion<13.0)?int(VersionInfo.FortniteVersion):4)+",\"seconds\":"+std::to_string(Seconds)+",\"quest\":\""+Quest+"\",\"objective\":\""+Objective+"\",\"count\":"+std::to_string(Count)+",\"players\":"+std::to_string(MatchStartingPlayers)+",\"weapon\":\""+WeaponName+"\"}";
+        // "season": the backend season the event counts for. 13.40 (Chapter 2 Season 3) is 13; it used to fall past the
+        // range and count for Season 4, so its XP, level and challenges never moved in Chapter 2 Season 3.
+        auto Json=std::string("{\"id\":\"")+Id+"\",\"username\":\""+Escaped+"\",\"kind\":\""+Kind+"\",\"mode\":\""+Mode+"\",\"place\":"+std::to_string(State->HasPlace()?int(State->Place):0)+",\"arena\":"+(Playlist.find(L"ShowdownAlt")!=std::wstring::npos?"true":"false")+",\"season\":"+std::to_string(EarlyChapterOne()?1:VersionInfo.FortniteVersion==1.10?1:(VersionInfo.FortniteVersion==1.11 || VersionInfo.FortniteVersion==2.5)?2:VersionInfo.FortniteVersion==3.5?3:VersionInfo.FortniteVersion==5.10?5:(VersionInfo.FortniteVersion>=6.0 && VersionInfo.FortniteVersion<14.0)?int(VersionInfo.FortniteVersion):4)+",\"seconds\":"+std::to_string(Seconds)+",\"quest\":\""+Quest+"\",\"objective\":\""+Objective+"\",\"count\":"+std::to_string(Count)+",\"players\":"+std::to_string(MatchStartingPlayers)+",\"weapon\":\""+WeaponName+"\"}";
         // Every event carries this match's id (once-per-match / single-match challenges) plus optional extra fields.
         {static UWorld* MatchWorld=nullptr;static std::string MatchId;if(MatchWorld!=UWorld::GetWorld() || MatchId.empty()){MatchWorld=UWorld::GetWorld();GUID M{};CoCreateGuid(&M);wchar_t T[40]{};StringFromGUID2(M,T,40);std::wstring W(T);MatchId=std::string(W.begin(),W.end());}
             Json.pop_back();Json+=",\"match\":\""+MatchId+"\"";if(Extra && *Extra){Json+=",";Json+=Extra;}Json+="}";}
@@ -12471,6 +12473,7 @@ for(auto T=(const UStruct*)V->Class;T;T=T->GetSuper())Dump(T);
         auto It=Assigned.find(PS);if(It!=Assigned.end()&&It->second.first==Team)return It->second.second;
         uint8 Squad=uint8(3+(Team==3?0:13)+Next[Team]/4);++Next[Team];Assigned[PS]={uint8(Team),Squad};return Squad;
     }
+    inline bool SharesHumanTeam(AFortPlayerStateAthena* PS,const std::vector<AFortPlayerStateAthena*>& Humans); // below
     inline void SyncSquadRoster(UWorld* World,float DT)
     {
         static float Wait=0;Wait-=DT;if(Wait>0)return;Wait=1.f;
@@ -12524,6 +12527,36 @@ for(auto T=(const UStruct*)V->Class;T;T=T->GetSuper())Dump(T);
             free(Member);++Added;
         }
         if(Fixed || Added){GS->ForceNetUpdate();char Line[160];snprintf(Line,sizeof(Line),"squad HUD: corrected %d squad entries, added %d missing players\n",Fixed,Added);AppendBotLog(Line);}
+        // Chapter 2: the client puts a player in its squad list when that player's game member entry arrives
+        // (AFortGameStateAthena::NotifyGameMemberAdded), looking the player state up by its id. A bot's entry is added
+        // the moment the bot spawns, before its player state has reached the client ("Didn't find existing player
+        // state" in the client log), so bots on the player's squad never joined the list: the game counted 1 squad
+        // member, and fill looked like no teammates at all. Each teammate bot's entry is sent again, once, a few
+        // seconds after it spawned: taken out and added back with a new replication id, so the client runs
+        // NotifyGameMemberAdded again with the player state there. The entry keeps its net id reference (moved, not
+        // copied).
+        if(Roster && VersionInfo.FortniteVersion>=11){
+            static UWorld* AnnounceWorld=nullptr;static std::unordered_map<AFortPlayerStateAthena*,int> Age;static std::unordered_set<AFortPlayerStateAthena*> Announced;
+            if(AnnounceWorld!=World){AnnounceWorld=World;Age.clear();Announced.clear();}
+            const std::vector<AFortPlayerStateAthena*> Humans(States.begin(),States.begin()+HumanCount);
+            int Again=0;
+            for(size_t I=HumanCount;I<States.size();++I){auto PS=States[I];
+                if(Announced.count(PS) || !SharesHumanTeam(PS,Humans))continue;
+                if(++Age[PS]<4)continue; // this runs once a second
+                Announced.insert(PS);
+                auto Id=SyndicateNetId(PS);void* Key=Id?GetFromOffset<void*>(Id,8):nullptr;if(!Key)continue;
+                auto& Members=GS->GameMemberInfoArray.Members;const int32 Size=FGameMemberInfo::Size();
+                for(int J=0;J<Members.Num();++J){
+                    if(GetFromOffset<void*>(&Members.Get(J,Size).MemberUniqueId,8)!=Key)continue;
+                    std::vector<uint8> Entry(size_t(Size));memcpy(Entry.data(),&Members.Get(J,Size),size_t(Size));
+                    auto Head=(SDK::FFastArraySerializerItem*)Entry.data();Head->ReplicationID=-1;Head->ReplicationKey=-1;Head->MostRecentArrayReplicationKey=-1;
+                    Members.Remove(J,Size);GS->GameMemberInfoArray.MarkArrayDirty();
+                    auto& Back=Members.Add(*(FGameMemberInfo*)Entry.data(),Size);GS->GameMemberInfoArray.MarkItemDirty(Back);
+                    ++Again;break;
+                }
+            }
+            if(Again){GS->ForceNetUpdate();char Line[160];snprintf(Line,sizeof(Line),"squad HUD: sent %d teammate bots' game member entries again for the client's squad list\n",Again);AppendBotLog(Line);}
+        }
     }
 
     inline bool SharesHumanTeam(AFortPlayerStateAthena* PS,const std::vector<AFortPlayerStateAthena*>& Humans)

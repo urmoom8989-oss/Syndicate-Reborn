@@ -133,12 +133,21 @@ const weekBundle = id => /week/i.test(id);
 const metaObjective = /season_xp_gained|season_levelup|complete_?weekly_?challenges|complete_daily_challenges|cumulative_token0*\d+$|cumulative_final_quest0*\d+$|completequests/;
 // Objectives the game gives no stat for but describes (the game server exports their text): Season X style
 // previews such as "Reach Battle Pass Tier 22" or "Reach Level 65" follow the player's tier or season level.
+// Chapter 2 Season 3's style challenges (QuestBundle_S13_Styles) count weekly challenges instead: "Complete Challenges
+// from Week 5" (done in that week's mission bundle) and "Complete any Weekly Challenges" (done in every week). They
+// never moved, so every Battle Pass outfit's later styles stayed locked.
 const describedValue = (desc, ctx) => {
   const text = String(desc || '');
   if (/\btier\s*\d+/i.test(text)) return ctx.tier;
   if (/\blevel\s*\d+/i.test(text)) return ctx.level;
+  const week = /challenges from week\s*(\d+)/i.exec(text);
+  if (week) return ctx.weekDone?.get(Number(week[1])) || 0;
+  if (/\bany weekly challenges\b|^\s*weekly challenges completed\s*$/i.test(text)) return ctx.weeklyDone || 0;
   return null;
 };
+// A weekly challenge bundle's week number (MissionBundle_S13_Week_05, ChallengeBundle_S9_Week_05), or 0. XP coin
+// bundles (QuestBundle_Event_S13_CoinCollectXP_Week_1) are not challenges.
+const weekNumber = id => { const m = /week_?0*(\d+)$/i.exec(String(id || '')); return m && !/coin|event/i.test(id) ? Number(m[1]) : 0; };
 const metaCounted = o => !o.stats?.length && (metaObjective.test(o.name) || describedValue(o.desc, {tier: 0, level: 0}) !== null);
 function metaValue(name, count, ctx, desc) {
   if (/season_xp_gained/.test(name)) return ctx.seasonXp;
@@ -159,18 +168,19 @@ function progressMeta(profile, data, season) {
   const byId = new Map(Object.values(items).filter(i => /^quest:/i.test(i.templateId || '')).map(i => [i.templateId.slice(6).toLowerCase(), i]));
   const isDone = id => done(byId.get(String(id).toLowerCase()));
   const isMeta = id => (data.questMap.get(String(id).toLowerCase())?.objectives || []).some(metaCounted);
-  let weeklyDone = 0, weeksDone = 0, allDone = 0; const bundleOf = new Map();
+  let weeklyDone = 0, weeksDone = 0, allDone = 0; const bundleOf = new Map(), weekDone = new Map();
   for (const bundle of data.bundles || []) {
     for (const q of bundle.quests || []) bundleOf.set(String(q).toLowerCase(), bundle);
     if (!weekBundle(bundle.id)) continue;
     const real = (bundle.quests || []).filter(q => !isMeta(q));
     const completed = real.filter(isDone).length; weeklyDone += completed;
     if (real.length && completed === real.length) weeksDone++;
+    const week = weekNumber(bundle.id); if (week) weekDone.set(week, (weekDone.get(week) || 0) + completed);
   }
   for (const [id, item] of byId) if (done(item) && !isMeta(id) && !item.attributes?.tilted_daily) allDone++;
   const cumulativeDone = new Set();
   for (const [id, item] of byId) { const m = /cumulative_quest0*(\d+)$/.exec(id); if (m && done(item)) cumulativeDone.add(Number(m[1])); }
-  const ctx = {tier: Math.max(1, Number(a.book_level) || 1), level: Math.max(0, Number(a.level) || 0), seasonXp: totalSeasonXp(a, season), weeklyDone, weeksDone, allDone, cumulativeDone, dailyDone: Math.max(0, Number(a.tilted_quest_dailies_completed) || 0)};
+  const ctx = {tier: Math.max(1, Number(a.book_level) || 1), level: Math.max(0, Number(a.level) || 0), seasonXp: totalSeasonXp(a, season), weeklyDone, weekDone, weeksDone, allDone, cumulativeDone, dailyDone: Math.max(0, Number(a.tilted_quest_dailies_completed) || 0)};
   let stars = 0, changed = false;
   for (const [id, item] of byId) {
     if (item.attributes?.quest_state !== 'Active') continue;

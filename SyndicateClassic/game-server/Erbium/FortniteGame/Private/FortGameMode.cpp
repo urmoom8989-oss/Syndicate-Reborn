@@ -21,6 +21,7 @@ bool SyndicateListening = false; // also set by the map-load Listen hook (Misc.c
 #include "../../Erbium/Public/GUI.h"
 #include <random>
 #include <set>
+#include <unordered_set>
 #include <map>
 #include <unordered_map>
 #include <thread>
@@ -3847,27 +3848,84 @@ static bool SyndicateWaterNameMatches(const std::string& Name)
         Name.find("Manager") != std::string::npos || Name.find("Flood") != std::string::npos;
 }
 
+// Chapter 2 Season 3 whirlpools (B_HidingProp_WilliePete...). Each sets itself up once, when its level loads: it reads
+// the water level then and spawns its whirlpool only where there is water at that level ("[Whirlpool Setup] Water
+// Level [0.0] ... Spawning child" in the match server's game log). The water level used to be set only 5 seconds after
+// the world was ready, after they had set up at 13.40's own lowest water, so with the flood up only the 3 whirlpools
+// still in water at the lowest level came. The water is now set as soon as the world is ready (and again 5 seconds
+// later), and then every whirlpool prop runs its whirlpool setup again ("[Syndicate] Whirlpool:" in the server log
+// names the functions it found and called).
+static bool SyndicateWhirlpoolSkip(const std::string& Name)
+{
+    for (auto Word : { "Destroy", "Disable", "Remove", "Clear", "Hide", "Stop", "End", "Despawn", "Deactivate", "Kill", "OnRep" })
+        if (Name.find(Word) != std::string::npos)
+            return true;
+    return false;
+}
+static void SyndicateWhirlpoolsAgain()
+{
+    int Props = 0, Calls = 0;
+    std::unordered_set<const UObject*> Listed;
+    for (int i = 0; i < TUObjectArray::Num(); i++)
+    {
+        auto Object = (UObject*)TUObjectArray::GetObjectByIndex(i);
+        if (!Object || !Object->Class || Object->IsDefaultObject() || !Object->IsA<AActor>() || ((AActor*)Object)->bActorIsBeingDestroyed)
+            continue;
+        const std::string Name = Object->Name.ToString().c_str();
+        if (Name.find("WilliePete") == std::string::npos)
+            continue;
+        Props++;
+        // The prop's own blueprint functions (the first class of its chain), named once per class.
+        auto Class = (const UStruct*)Object->Class;
+        const bool First = Listed.insert(Class).second;
+        std::string All;
+        for (const UField* F = Class->GetChildren(); F; F = F->GetNext())
+        {
+            if (!F->Class || !(F->Class->GetCastFlags() & 0x80000)) // functions only
+                continue;
+            const std::string Fn = F->GetName().ToString().c_str();
+            if (First) { All += All.empty() ? "" : ", "; All += Fn; }
+            const bool Whirl = Fn.find("Whirlpool") != std::string::npos || Fn.find("whirlpool") != std::string::npos;
+            const bool Setup = Fn.find("Setup") != std::string::npos || Fn.find("Spawn") != std::string::npos || Fn.find("Init") != std::string::npos;
+            if (!Whirl || !Setup || SyndicateWhirlpoolSkip(Fn) || ((UFunction*)F)->GetParamsNamed().Size != 0)
+                continue;
+            Object->ProcessEvent((UFunction*)F, nullptr);
+            Calls++;
+            if (Props <= 3)
+                printf("[Syndicate] Whirlpool: %s.%s() run again\n", Name.c_str(), Fn.c_str());
+        }
+        if (First)
+            printf("[Syndicate] Whirlpool: %s (%s) functions: %s\n", Name.c_str(), Object->Class->Name.ToString().c_str(), All.empty() ? "none" : All.c_str());
+    }
+    printf("[Syndicate] Whirlpool: %d whirlpool props, %d setup calls\n", Props, Calls);
+}
+
 void SyndicateWaterLevelTick()
 {
-    static bool Done = false;
-    if (Done || std::floor(VersionInfo.FortniteVersion) != 13)
+    static int Pass = 0; // 0: waiting for the world, 1: set once, 2: set again 5 seconds later, 3: whirlpools done
+    if (Pass >= 3 || std::floor(VersionInfo.FortniteVersion) != 13)
         return;
     const int Wanted = SyndicateWantedWaterLevel();
     if (Wanted < 0)
     {
-        Done = true;
+        Pass = 3;
         return;
     }
     auto World = UWorld::GetWorld();
     auto GameMode = World ? (AFortGameMode*)World->AuthorityGameMode : nullptr;
     if (!GameMode || !GameMode->bWorldIsReady)
         return;
-    static ULONGLONG ReadyAt = 0;
-    if (!ReadyAt)
-        ReadyAt = GetTickCount64();
-    if (GetTickCount64() - ReadyAt < 5000)
+    static ULONGLONG SetAt = 0;
+    if (Pass == 1 && GetTickCount64() - SetAt < 5000)
         return;
-    Done = true;
+    if (Pass == 2)
+    {
+        if (GetTickCount64() - SetAt < 2000)
+            return;
+        Pass = 3;
+        SyndicateWhirlpoolsAgain();
+        return;
+    }
 
     int Changed = 0, Found = 0;
     for (int i = 0; i < TUObjectArray::Num(); i++)
@@ -3926,6 +3984,10 @@ void SyndicateWaterLevelTick()
             printf("[Syndicate] Water: %s has no water level function or property this build knows\n", ClassName.c_str());
     }
     printf("[Syndicate] Water: wanted stage %d, %d water actor(s), %d set\n", Wanted, Found, Changed);
+    if (Pass == 0 && !Found)
+        return; // the water actors are not there yet: try again next tick
+    Pass++;
+    SetAt = GetTickCount64();
 }
 
 // Chapter 2 Season 3 (13.x) battle bus, from NetDriver's tick. Once the drop window opens the bus doors must be
