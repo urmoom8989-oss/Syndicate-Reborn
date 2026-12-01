@@ -12548,7 +12548,7 @@ for(auto T=(const UStruct*)V->Class;T;T=T->GetSuper())Dump(T);
                 auto& Members=GS->GameMemberInfoArray.Members;const int32 Size=FGameMemberInfo::Size();
                 for(int J=0;J<Members.Num();++J){
                     if(GetFromOffset<void*>(&Members.Get(J,Size).MemberUniqueId,8)!=Key)continue;
-                    std::vector<uint8> Entry(size_t(Size));memcpy(Entry.data(),&Members.Get(J,Size),size_t(Size));
+                    std::vector<uint8> Entry(static_cast<size_t>(Size),uint8(0));memcpy(Entry.data(),&Members.Get(J,Size),size_t(Size));
                     auto Head=(SDK::FFastArraySerializerItem*)Entry.data();Head->ReplicationID=-1;Head->ReplicationKey=-1;Head->MostRecentArrayReplicationKey=-1;
                     Members.Remove(J,Size);GS->GameMemberInfoArray.MarkArrayDirty();
                     auto& Back=Members.Add(*(FGameMemberInfo*)Entry.data(),Size);GS->GameMemberInfoArray.MarkItemDirty(Back);
