@@ -65,6 +65,27 @@ export function displayAssetsFor(build,dir=fileURLToPath(new URL('../../../Runti
  assetCache.set(file,{stamp,map});
  return map;
 }
+// The cosmetics a build has (Runtime/Server/cosmetics/season-N.json from its match server, lower case), or null
+// before its first match.
+const itemCache=new Map();
+export function buildItemsFor(build,dir=fileURLToPath(new URL('../../../Runtime/Server/cosmetics/',import.meta.url))){
+ const season=SEASON_OF_BUILD[String(build||'')];if(!season)return null;
+ const file=path.join(dir,'season-'+season+'.json');
+ let stamp=0;try{stamp=fs.statSync(file).mtimeMs;}catch{return null;}
+ const hit=itemCache.get(file);if(hit?.stamp===stamp)return hit.items;
+ let items=null;
+ try{const d=JSON.parse(fs.readFileSync(file,'utf8'));items=new Set((d.items||[]).filter(i=>typeof i==='string').map(i=>i.toLowerCase()));}catch{}
+ itemCache.set(file,{stamp,items});
+ return items;
+}
+// The pack as a build sells it: only the items the build has (none of them: not sold there). Without an export
+// yet, the whole pack.
+export function packForBuild(p,items){
+ if(!items)return p;
+ const rewards=p.rewards.filter(r=>/^Currency:/i.test(r.templateId)||items.has(String(r.templateId).toLowerCase()));
+ if(!rewards.some(r=>!/^Currency:/i.test(r.templateId)))return null;
+ return rewards.length===p.rewards.length?p:{...p,rewards};
+}
 const squash=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
 // An item's code name ("CID_513_Athena_Commando_M_CubePaintJonesy" -> "CubePaintJonesy").
 const codeName=id=>String(id||'').replace(/^(CID|BID|Pickaxe_ID|Glider_ID|EID|Umbrella|Wrap|Trails_ID|LSID)_\d+_/i,'').replace(/^Athena_Commando_[MF]_/i,'');
@@ -105,16 +126,36 @@ export function displayAsset(p,assets=new Map()){
  }
  const ids=[firstOf(p,'AthenaCharacter'),firstOf(p,'AthenaPickaxe'),firstOf(p,'AthenaGlider'),...p.rewards.map(r=>r.templateId.split(':')[1])].filter(Boolean);
  for(const id of ids){const name='DA_Featured_'+id;const found=names.find(n=>n.toLowerCase()===name.toLowerCase());if(found)return assets.get(found);}
+ // The build's list has no picture for this pack: a path it does not have left a black box on the card and the
+ // purchase screen (9.40 has no DA_Featured_CID_513). Then the picture of any outfit the build has a picture for.
+ if(assets.size){const any=names.find(n=>/^DA_Featured_CID_\d+_Athena_Commando_/i.test(n));if(any)return assets.get(any);}
  return `/Game/Catalog/DisplayAssets/DA_Featured_${ids[0]}.DA_Featured_${ids[0]}`;
 }
 // The pack's items by name ("Wavebreaker, Dry Bag, Swell Striker"), for the STORE tab's details text.
-const itemNames=p=>p.rewards.map(r=>{const id=(r.templateId.split(':')[1]||r.templateId);return names[id.toLowerCase()]||id.replace(/_/g,' ');});
-const detailsText=p=>{const list=itemNames(p);return (p.description?p.description+' ':'')+'Includes: '+list.join(', ')+'.';};
+// The game's own pack text: a line about the pack, then "Includes the following:" and one line per item with its kind
+// ("Iris Outfit", "Roundabout Back Bling", "Pop Axe Pickaxe", "600 V-Bucks").
+const KINDS=[[/^AthenaCharacter:/i,'Outfit'],[/^AthenaBackpack:/i,'Back Bling'],[/^AthenaPickaxe:/i,'Pickaxe'],[/^AthenaGlider:/i,'Glider'],
+ [/^AthenaDance:/i,'Emote'],[/^AthenaItemWrap:/i,'Wrap'],[/^AthenaSkyDiveContrail:/i,'Contrail'],[/^AthenaLoadingScreen:/i,'Loading Screen'],
+ [/^AthenaMusicPack:/i,'Music'],[/^AthenaSpray:/i,'Spray'],[/^AthenaEmoji:/i,'Emoticon'],[/^AthenaToy:/i,'Toy'],[/^AthenaPet(Carrier)?:/i,'Pet'],[/^HomebaseBannerIcon:/i,'Banner']];
+const kindOf=t=>(KINDS.find(([re])=>re.test(t))||[null,''])[1];
+export function itemLines(p){
+ return p.rewards.map(r=>{
+  if(/^Currency:/i.test(r.templateId))return (Number(r.quantity)||0).toLocaleString('en-US')+' V-Bucks';
+  const id=r.templateId.split(':')[1]||r.templateId,name=String(names[id.toLowerCase()]||id.replace(/_/g,' ')).replace(/\s+/g,' ').trim(),kind=kindOf(r.templateId);
+  return kind&&!name.toLowerCase().endsWith(kind.toLowerCase())?name+' '+kind:name;
+ });
+}
+// The pack's own first sentence, else a line like the game's ("Gear up with the Iris Pack."). Launcher-only notes
+// (other seasons, what is or is not included) are left out: the list below says what is in it.
+const packLine=p=>{const first=String(p.description||'').split(/(?<=\.)\s/)[0].trim();
+ return first&&!/season|game files|^includes every|^exclusive outfit with/i.test(first)?first:'Gear up with the '+bundleTitle(p)+'.';};
+export const detailsText=p=>packLine(p)+'\r\nIncludes the following:\r\n'+itemLines(p).map(l=>'\u2022 '+l).join('\r\n');
 export const bundleTitle=p=>String(p.title||p.id).replace(/\s*•\s*/g,' - ').split(' ').map(w=>w.length>1?w[0]+w.slice(1).toLowerCase():w).join(' ');
 
 // The STORE tab's bundle storefront (real-money offers, like CurrencyStorefront). Null when no bundle is picked.
 export function bundleStorefront(settings,build=''){
- const list=storeBundles(settings);
+ const items=buildItemsFor(build);
+ const list=storeBundles(settings).map(p=>packForBuild(p,items)).filter(Boolean);
  if(!list.length)return null;
  const assets=displayAssetsFor(build);
  return {name:'BRStarterKits',catalogEntries:list.map((p,i)=>{
@@ -131,7 +172,7 @@ export function bundleStorefront(settings,build=''){
    catalogGroup:'',catalogGroupPriority:0,sortPriority:100+list.length-i, // ahead of the V-Bucks packs (sort 1 to 4)
    
    // The details text lists the items (the game shows no item list of its own for a real-money pack).
-   title:bundleTitle(p),shortDescription:itemNames(p).join(', '),description:detailsText(p),
+   title:bundleTitle(p),shortDescription:packLine(p),description:detailsText(p),
    displayAssetPath:displayAsset(p,assets),
    itemGrants:p.rewards.map(r=>({templateId:r.templateId,quantity:r.quantity||1})),fulfillmentIds:[]
   };
@@ -139,10 +180,11 @@ export function bundleStorefront(settings,build=''){
 }
 
 // GET /catalog/api/shared/bulk/offers: the store entry of each bundle the game asks for.
-export function bundleBulkOffers(ids){
- const out={},date='2017-01-01T00:00:00.000Z';
+export function bundleBulkOffers(ids,build=''){
+ const out={},date='2017-01-01T00:00:00.000Z',items=buildItemsFor(build);
  for(const id of [].concat(ids||[])){
-  const p=bundleFor(String(id));if(!p)continue;
+  const whole=bundleFor(String(id));if(!whole)continue;
+  const p=packForBuild(whole,items)||whole;
   const appId=bundleAppStoreId(p),cents=bundleCents(p),title=bundleTitle(p);
   out[appId]={
    id:appId,title,description:detailsText(p),longDescription:detailsText(p),technicalDetails:'',

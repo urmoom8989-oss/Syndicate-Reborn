@@ -10,6 +10,7 @@ import { verifyToken } from "../User/tokenManager/tokenVerify.js";
 import fs from "fs";
 import { vbucksBulkOffers, vbucksPrices, noteCheckoutAccount } from "../Utils/syndicateVbucksStore.js";
 import { bundleBulkOffers, bundlePriceFor } from "../Utils/syndicateStoreBundles.js";
+import { clientBuild } from "../Utils/syndicateBuild.js";
 
 const keychain = JSON.parse(
   fs.readFileSync("./src/local/KeyChain/keychain.json", "utf8")
@@ -122,7 +123,7 @@ app.get("/fortnite/api/storefront/v2/keychain", (req, res) => {
 app.get("/catalog/api/shared/bulk/offers", (req, res) => {
   // The STORE tab's V-Bucks packs (syndicateVbucksStore.js): the store entry of each pack the game asks for.
   // The STORE tab's bundles (syndicateStoreBundles.js) are looked up the same way.
-  const packs = { ...bundleBulkOffers(req.query.id), ...vbucksBulkOffers(req.query.id) };
+  const packs = { ...bundleBulkOffers(req.query.id, clientBuild(req.headers["user-agent"] || "")), ...vbucksBulkOffers(req.query.id) };
   // EXPERIMENT (dev builds only): answer the commerce lookup for the placeholder Rogue Agent Starter Pack,
   // so the STORE tab has something to render. Logs the request so we can see what the client actually asks for.
   if (process.env.TILTED_DEVKIT === "1") {

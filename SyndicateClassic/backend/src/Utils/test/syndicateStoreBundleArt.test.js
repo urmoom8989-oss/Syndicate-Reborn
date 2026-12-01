@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {displayAsset, displayAssetsFor} from '../syndicateStoreBundles.js';
+import {displayAsset, displayAssetsFor, detailsText, packForBuild} from '../syndicateStoreBundles.js';
 
 const pack = {id: 'dark-reflections', title: 'DARK REFLECTIONS PACK', rewards: [
   {templateId: 'AthenaCharacter:CID_513_Athena_Commando_M_CubePaintJonesy'},
@@ -49,4 +49,28 @@ test('a later pack of the same name is not taken for the first one', () => {
   const frozen = {id: 'frozen-legends', title: 'FROZEN LEGENDS PACK', rewards: [{templateId: 'AthenaCharacter:CID_X_RedKnightWinter'}]};
   const assets = new Map([['DA_Featured_FrozenLegends2Bundle', '/Game/B.B'], ['DA_Featured_Athena_FrozenLegends', '/Game/C.C']]);
   assert.equal(displayAsset(frozen, assets), '/Game/C.C');
+});
+
+test('the pack text reads like the game: a line, then each item with its kind', () => {
+  const iris = {id: 'iris', title: 'IRIS PACK', description: 'Includes every cosmetic in the pack. No V-Bucks are included.', rewards: [
+    {templateId: 'AthenaCharacter:CID_674_Athena_Commando_F_HoodieBandit'},
+    {templateId: 'Currency:MtxPurchased', quantity: 600},
+  ]};
+  const text = detailsText(iris).split('\r\n');
+  assert.equal(text[0], 'Gear up with the Iris Pack.');
+  assert.equal(text[1], 'Includes the following:');
+  assert.match(text[2], /^\u2022 .+ Outfit$/);
+  assert.equal(text[3], '\u2022 600 V-Bucks');
+});
+
+test('a season sells only the pack items it has, and no pack whose items it lacks', () => {
+  const pack = {id: 'x', title: 'X', rewards: [{templateId: 'AthenaCharacter:CID_A'}, {templateId: 'AthenaBackpack:BID_A'}]};
+  assert.equal(packForBuild(pack, null), pack); // no export yet: the whole pack
+  assert.equal(packForBuild(pack, new Set(['athenabackpack:bid_b'])), null);
+  assert.deepEqual(packForBuild(pack, new Set(['athenacharacter:cid_a'])).rewards, [{templateId: 'AthenaCharacter:CID_A'}]);
+});
+
+test('a season whose list has no picture for the pack never gets a path it lacks', () => {
+  const assets = new Map([['DA_Featured_CID_090_Athena_Commando_M_Tactical', '/Game/T.T'], ['DA_MtxPack1000', '/Game/M.M']]);
+  assert.equal(displayAsset(pack, assets), '/Game/T.T');
 });
