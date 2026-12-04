@@ -1618,6 +1618,70 @@ namespace SpectraBots
         }
     }
 
+    // A reflected field's type name ("StrProperty"). From 12.10 a property's class is an FFieldClass, which starts with its name.
+    inline std::string ReflectedFieldType(const UField* Field){
+        if(!Field)return std::string();
+        if(VersionInfo.FortniteVersion>=12.10){auto Kind=*(const void* const*)(__int64(Field)+0x8);return Kind?std::string(((const FName*)Kind)->ToString().c_str()):std::string();}
+        return Field->Class?std::string(Field->Class->Name.ToString().c_str()):std::string();
+    }
+    // Where a function's parameters hold a whole Type struct, or -1.
+    inline uint32 StructParameterAt(const UFunction::ParamsNamed& Params,const UStruct* Type){
+        if(!Type)return uint32(-1);auto Size=uint32(Type->GetPropertiesSize());
+        for(auto& P:Params.NameOffsetMap)if(P.ElementSize==Size && P.Offset+Size<=Params.Size)return P.Offset;
+        return uint32(-1);
+    }
+    // The player's match stats: the RPC the game's own RemoveFromAlivePlayers sends, and the game shows its eliminated
+    // (game over) screen from it, with the placement and Return to Lobby. Every offset comes from this build. It used to
+    // be sent only when the layout was 10.40's (160 bytes, stats at 64), so Chapter 2 never got it: a Chapter 2 player
+    // who died saw no screen and had no way back to the lobby but the menu. Returns what was sent, or why not.
+    inline std::string SendMatchStatsRpc(AFortPlayerControllerAthena* PC,const int32* Stats,int Count,const FString* Texts){
+        auto Fn=PC->GetFunction("ClientSendMatchStatsForPlayer");if(!Fn)return "not sent: the game has no ClientSendMatchStatsForPlayer";
+        auto Type=FindStruct("AthenaMatchStats");if(!Type)return "not sent: the game has no AthenaMatchStats";
+        const auto Params=Fn->GetParamsNamed();const uint32 Size=uint32(Type->GetPropertiesSize());
+        const uint32 Base=StructParameterAt(Params,Type);
+        if(Base==uint32(-1))return "not sent: no "+std::to_string(Size)+"-byte stats parameter in "+std::to_string(Params.Size)+" bytes";
+        const bool Old=Size==160; // 10.40's layout: StatBucket, MatchId, MatchEndTime, MatchPlatform, then 20 stats at 64
+        auto StatsField=Type->GetProperty("Stats");uint32 StatsAt=Type->GetOffset("Stats");int Slots=0;
+        if(StatsField && GetFromOffset<uint32>(StatsField,Offsets::ElementSize)==4)Slots=GetFromOffset<int32>(StatsField,Offsets::ElementSize-4); // ArrayDim
+        if((Slots<1 || Slots>64) && Old && StatsAt==64)Slots=20;
+        if(StatsAt==uint32(-1) || Slots<1 || Slots>64 || StatsAt+uint32(Slots)*4>Size)return "not sent: its Stats field could not be read ("+std::to_string(Size)+" bytes)";
+        std::vector<uint8> Data(Params.Size,0);auto Out=Data.data()+Base;
+        memcpy(Out+StatsAt,Stats,size_t((std::min)(Slots,Count))*sizeof(int32));
+        const char* Names[4]={"StatBucket","MatchId","MatchEndTime","MatchPlatform"};const uint32 OldAt[4]={0,16,32,48};int Filled=0;
+        for(int I=0;I<4;++I){
+            auto Field=Type->GetProperty(Names[I]);
+            if(Field && ReflectedFieldType(Field)!="StrProperty")continue; // another type keeps its empty value
+            uint32 At=Field?GetFromOffset<uint32>(Field,Offsets::Offset_Internal):(Old?OldAt[I]:uint32(-1));
+            if(At==uint32(-1) || At+sizeof(FString)>Size)continue;
+            memcpy(Out+At,&Texts[I],sizeof(FString));++Filled;
+        }
+        PC->ProcessEvent(Fn,Data.data());
+        return "sent ("+std::to_string(Size)+" bytes, "+std::to_string(Slots)+" stats at "+std::to_string(StatsAt)+", "+std::to_string(Filled)+"/4 texts)";
+    }
+    inline std::string SendTeamStatsRpc(AFortPlayerControllerAthena* PC,int Place,int Total){
+        auto Fn=PC->GetFunction("ClientSendTeamStatsForPlayer");if(!Fn)return "no team stats";
+        const auto Params=Fn->GetParamsNamed();auto Type=FindStruct("AthenaMatchTeamStats");
+        uint32 Base=StructParameterAt(Params,Type),PlaceAt=uint32(-1),TotalAt=uint32(-1);
+        if(Base!=uint32(-1)){PlaceAt=Type->GetOffset("Place");TotalAt=Type->GetOffset("TotalPlayers");}
+        else if(Params.Size==8){Base=0;PlaceAt=0;TotalAt=4;}
+        if(Base==uint32(-1) || PlaceAt==uint32(-1) || TotalAt==uint32(-1) || Base+(std::max)(PlaceAt,TotalAt)+4>Params.Size)return "team stats not sent";
+        std::vector<uint8> Data(Params.Size,0);memcpy(Data.data()+Base+PlaceAt,&Place,4);memcpy(Data.data()+Base+TotalAt,&Total,4);
+        PC->ProcessEvent(Fn,Data.data());
+        return "team stats sent";
+    }
+    // Chapter 2: the end-of-match RPC the game's RemoveFromAlivePlayers also sends an eliminated player. Sent with
+    // bSuccess and no rewards (the backend counts the XP).
+    inline std::string SendEndMatchRpc(AFortPlayerControllerAthena* PC){
+        auto Fn=PC->GetFunction("ClientSendEndBattleRoyaleMatchForPlayer");if(!Fn)return "no end-of-match RPC";
+        const auto Params=Fn->GetParamsNamed();std::vector<uint8> Data(Params.Size,0);bool Success=false;
+        auto Type=FindStruct("AthenaRewardResult");const uint32 Result=StructParameterAt(Params,Type);
+        for(auto& P:Params.NameOffsetMap)if(P.Name=="bSuccess" && P.ElementSize==1 && P.Offset<Data.size()){Data[P.Offset]=1;Success=true;}
+        if(Result!=uint32(-1)){auto At=Type->GetOffset("AntiAddictionMultiplier");float One=1.f;
+            if(At!=uint32(-1) && At+4<=uint32(Type->GetPropertiesSize()))memcpy(Data.data()+Result+At,&One,4);}
+        PC->ProcessEvent(Fn,Data.data());
+        return Success?"end of match sent":"end of match sent (no bSuccess)";
+    }
+
     inline void SendHumanMatchResults(AFortPlayerControllerAthena* PC, int Place, int TotalPlayers) {
         if(!PC || (!SharedBotSeason()))return;
         auto State=(AFortPlayerStateAthena*)PC->PlayerState;if(!State)return;
@@ -1630,10 +1694,7 @@ namespace SpectraBots
         Sent.push_back(State);
         if(State->HasPlace()){State->Place=Place;State->OnRep_Place();}
         QueueProgression(State,"match"); // Persistence must not depend on a client RPC layout.
-        auto Fn=PC->GetFunction("ClientSendMatchStatsForPlayer");auto Type=FindStruct("AthenaMatchStats");
-        if(!Fn || !Type || Type->GetPropertiesSize()!=160 || Fn->GetParamsNamed().Size!=160)return;
-        auto StatsOffset=Type->GetOffset("Stats");if(StatsOffset!=64)return;
-        std::vector<uint8> Data(160,0);int32 Stats[20]{};
+        int32 Stats[20]{};
         memcpy(Stats,HumanTelemetry[State].Stats,sizeof(Stats));
         Stats[1]=Place;Stats[3]=State->HasKillScore()?State->KillScore:0;
         Stats[4]=State->HasTeamKillScore()?State->TeamKillScore:Stats[3];
@@ -1644,11 +1705,13 @@ namespace SpectraBots
         FString Bucket(Squad?L"pc_m0_p9":Duo?L"pc_m0_p10":L"pc_m0_p2"),Platform(L"pc");
         GUID MatchGuid{};CoCreateGuid(&MatchGuid);wchar_t MatchText[40]{};StringFromGUID2(MatchGuid,MatchText,40);FString MatchId(MatchText);
         SYSTEMTIME UTC{};GetSystemTime(&UTC);wchar_t DateText[40]{};swprintf_s(DateText,L"%04u-%02u-%02uT%02u:%02u:%02uZ",UTC.wYear,UTC.wMonth,UTC.wDay,UTC.wHour,UTC.wMinute,UTC.wSecond);FString EndTime(DateText);
-        memcpy(Data.data()+16,&MatchId,sizeof(FString));memcpy(Data.data()+32,&EndTime,sizeof(FString));
-        memcpy(Data.data(),&Bucket,sizeof(FString));memcpy(Data.data()+48,&Platform,sizeof(FString));memcpy(Data.data()+64,Stats,sizeof(Stats));
-        PC->ProcessEvent(Fn,Data.data());
-        auto TeamFn=PC->GetFunction("ClientSendTeamStatsForPlayer");if(TeamFn && TeamFn->GetParamsNamed().Size==8){int32 Team[2]{Place,(std::max)(MatchStartingPlayers,TotalPlayers)};PC->ProcessEvent(TeamFn,Team);}
-        AppendBotLog("match results: sent native stats and durable account event\n");
+        FString Texts[4]={Bucket,MatchId,EndTime,Platform};
+        auto Result=SendMatchStatsRpc(PC,Stats,20,Texts);
+        if(Result.rfind("sent",0)==0)Result+="; "+SendTeamStatsRpc(PC,Place,(std::max)(MatchStartingPlayers,TotalPlayers));
+        // The winner's screens come from the victory (ClientNotifyWon and the match end), which already work everywhere.
+        if(Place>1 && VersionInfo.FortniteVersion>=11)Result+="; "+SendEndMatchRpc(PC);
+        printf("[Syndicate] Match results: place %d of %d, match stats %s\n",Place,(std::max)(MatchStartingPlayers,TotalPlayers),Result.c_str());
+        AppendBotLog(("match results: "+Result+"; durable account event queued\n").c_str());
     }
 
     // Resolve parameter/HitResult offsets from this build, never from 10.40.
