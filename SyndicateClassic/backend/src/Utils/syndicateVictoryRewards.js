@@ -2,8 +2,9 @@
 // Match V-Bucks: none. Kills and wins pay Syndicate Rewards instead ($1 and $2, syndicateRewardWallet.js), spent on
 // V-Bucks packs in the STORE tab. The keys are the gameplay events syndicateProgression.js accepts.
 export const vbucksAwards=Object.freeze({kill:0,win:0,survival:0,match:0,quest:0,quest_delta:0,stats:0,xp:0});
-// Each season's Victory Umbrella is earned by winning a match in that season.
-export const seasonUmbrellas=Object.freeze({2:'Umbrella_Snowflake',3:'Umbrella_PaperParasol',4:'Umbrella_Season_04',5:'Umbrella_Season_05',6:'Umbrella_Season_06',7:'Umbrella_Season_07',8:'Umbrella_Season_08',9:'Umbrella_Season_09',10:'Umbrella_Season_10'});
+// Each season's Victory Umbrella is earned by winning a match in that season. Chapter 2 Season 3's is the Build-A-Brella;
+// Chapter 2's had none here, so a win there gave no umbrella.
+export const seasonUmbrellas=Object.freeze({2:'Umbrella_Snowflake',3:'Umbrella_PaperParasol',4:'Umbrella_Season_04',5:'Umbrella_Season_05',6:'Umbrella_Season_06',7:'Umbrella_Season_07',8:'Umbrella_Season_08',9:'Umbrella_Season_09',10:'Umbrella_Season_10',11:'Umbrella_Season_11',12:'Umbrella_Season_12',13:'Umbrella_BuildABrella'});
 export const victoryUmbrellas=Object.freeze(['FounderUmbrella']);
 // Win-milestone umbrellas built from unreleased C1 assets (25 and 50 wins). The launcher's
 // "Remove unreleased win umbrellas" toggle hides these.

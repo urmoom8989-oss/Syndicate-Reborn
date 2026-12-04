@@ -1070,7 +1070,7 @@ namespace SyndicateChallengeData
         if (Season < 2) return;
         auto File = Folder + L"\\season-" + std::to_wstring(Season) + L".json";
         char VersionText[32]; snprintf(VersionText, sizeof(VersionText), "%.2f", VersionInfo.FortniteVersion);
-        { std::ifstream Existing(File); std::string Head((std::istreambuf_iterator<char>(Existing)), {}); if (Head.find(std::string("\"dump\":7,\"version\":\"") + VersionText + "\"") != std::string::npos) { SyndicateChallengeLog("challenges: season data already exported\n"); return; } }
+        { std::ifstream Existing(File); std::string Head((std::istreambuf_iterator<char>(Existing)), {}); if (Head.find(std::string("\"dump\":8,\"version\":\"") + VersionText + "\"") != std::string::npos) { SyndicateChallengeLog("challenges: season data already exported\n"); return; } }
 
         auto ScheduleClass = FindClass("FortChallengeBundleScheduleDefinition");
         auto BundleClass = FindClass("FortChallengeBundleItemDefinition");
@@ -1142,11 +1142,13 @@ namespace SyndicateChallengeData
                 Loose += "\"" + Esc(Str(Quest->Name)) + "\"";
             }
         }
-        // Daily challenges (AthenaDailyQuest_*, AthenaDaily_*): the backend hands out three a day.
+        // Daily challenges (AthenaDailyQuest_*, AthenaDaily_*; Chapter 2: Quest_BR_Daily_*): the backend hands out
+        // three a day. Chapter 2 builds were exported with none (export 7), so their dailies never showed up.
         std::string Daily = "["; int DailyCount = 0;
         for (auto& A : AssetsOfClass(L"FortQuestItemDefinition"))
         {
-            if (DailyCount >= 200 || Lower(A.Name).rfind("athenadaily", 0) != 0) continue;
+            auto Low = Lower(A.Name);
+            if (DailyCount >= 200 || (Low.rfind("athenadaily", 0) != 0 && Low.rfind("quest_br_daily_", 0) != 0)) continue;
             auto Quest = (UFortQuestItemDefinition*)LoadQuestPath(A.Path, UFortQuestItemDefinition::StaticClass()); if (!Quest) continue;
             AddQuest(Quest, 0); ++DailyCount;
             if (Daily.size() > 1) Daily += ",";
@@ -1155,7 +1157,7 @@ namespace SyndicateChallengeData
         Daily += "]";
         Schedules += "]"; Bundles += "]"; Loose += "]";
         std::string Quests = "{"; for (auto& [Id, Json] : QuestJson) { if (Json.empty()) continue; if (Quests.size() > 1) Quests += ","; Quests += "\"" + Esc(Id) + "\":" + Json; } Quests += "}";
-        std::string Out = std::string("{\"dump\":7,\"version\":\"") + VersionText + "\",\"season\":" + std::to_string(Season) + ",\"schedules\":" + Schedules + ",\"bundles\":" + Bundles + ",\"loose\":" + Loose + ",\"daily\":" + Daily + ",\"quests\":" + Quests + "}";
+        std::string Out = std::string("{\"dump\":8,\"version\":\"") + VersionText + "\",\"season\":" + std::to_string(Season) + ",\"schedules\":" + Schedules + ",\"bundles\":" + Bundles + ",\"loose\":" + Loose + ",\"daily\":" + Daily + ",\"quests\":" + Quests + "}";
         if (QuestJson.empty()) { SyndicateChallengeLog("challenges: no challenge data found in this build\n"); return; }
         auto Temp = File + L".tmp";
         { std::ofstream Stream(Temp, std::ios::binary | std::ios::trunc); Stream << Out; }

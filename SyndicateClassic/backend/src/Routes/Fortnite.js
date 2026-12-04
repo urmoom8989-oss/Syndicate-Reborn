@@ -18,7 +18,7 @@ import {ensureSeasonChallenges,ensureDailyChallenges,rerollDailyChallenge,reward
 import {applyUnlockAll} from '../Utils/syndicateUnlockAll.js';
 import {ensureStyleTags,keepStyleExtras,CUSTOMIZABLE} from '../Utils/syndicateStyleTags.js';
 import {ensureMapDiscovered} from '../Utils/syndicateMapDiscovery.js';
-import {applyVariantTokens} from '../Utils/syndicateVariantTokens.js';
+import {applyVariantTokens,applyLevelStyles} from '../Utils/syndicateVariantTokens.js';
 import {applyMaxProgress} from '../Utils/syndicateMaxProgress.js';
 import {heroForItemKey,heroForTemplate,withStwHeroes,stwSkinsOn,stwLockerBuilds} from '../Utils/syndicateStwHeroes.js';
 import {customOutfitForItemKey,withCustomOutfits,customOutfitBuilds} from '../Utils/syndicateCustomOutfits.js';
@@ -185,6 +185,7 @@ app.use('/fortnite/api/game/v2/profile/:accountId',verifyToken,async(req,res,nex
     const mapDiscovered=season>=11&&ensureMapDiscovered(p)>0;
     // Styles the Battle Pass hands out as bare tokens (13.40 tiers 50 and 100) go onto their cosmetic.
     const tokenStyles=applyVariantTokens(p,season)>0;
+    const levelStyles=applyLevelStyles(p,season)>0;
     // Packs from the launcher shop that gained items since they were bought.
     const packsTopped=topUpPurchasedPacks(doc);
     const tierSynced=syncChapter2Tier(p);
@@ -200,7 +201,7 @@ app.use('/fortnite/api/game/v2/profile/:accountId',verifyToken,async(req,res,nex
     // The Battle Pass itself is never free: it is bought in the game.
     const a3=p.stats.attributes,reached3=Math.max(1,a3.book_level||1);
     const freePass=build==='3.5.1' && ((a3.tilted_season3_free_reward_tier||0)<reached3 || (!!a3.book_purchased && (a3.tilted_season3_paid_reward_tier||0)<reached3));
-    if(switched||defaults||freePass||challenges||dailies||unlocked||maxed||stylesFixed||mapDiscovered||tokenStyles||passUnlocked||passSynced||packsTopped||tierSynced||passFixed||bundleFixed||defaultsHidden||umbrellasHidden){const cr=doc.profiles.common_core.rvn;
+    if(switched||defaults||freePass||challenges||dailies||unlocked||maxed||stylesFixed||mapDiscovered||tokenStyles||levelStyles||passUnlocked||passSynced||packsTopped||tierSynced||passFixed||bundleFixed||defaultsHidden||umbrellasHidden){const cr=doc.profiles.common_core.rvn;
      if(freePass)applyProgression(doc.profiles,0);else {p.rvn++;p.commandRevision++;p.updated=new Date().toISOString();}
      const updates={'profiles.athena':p};if(freePass)updates['profiles.common_core']=doc.profiles.common_core;
      const result=await Profile.collection.updateOne({accountId:req.user.accountId,'profiles.athena.rvn':rvn,'profiles.common_core.rvn':cr},{$set:updates});

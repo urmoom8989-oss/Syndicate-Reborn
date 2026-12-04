@@ -12,12 +12,16 @@ const tables=Object.fromEntries([2,3,4,5,6,7,8,9,10,11,12,13].map(s=>[s,Object.f
  s>=11&&n==='SeasonBP'?Array.from({length:101},(_,Level)=>({Level,BattleStars:Level>=2?10:0})):read(s,n)]))]));
 
 export const awards = Object.freeze({kill:100, survival:50, win:500,match:0,quest:0,quest_delta:0,stats:0,xp:0});
-// Chapter 2 profiles: the tier is exactly the season level (an older build could leave it ahead). True when changed.
+// The highest season level. Chapter 1 stops at 100. Chapter 2 keeps levelling past the Battle Pass's 100 tiers (its
+// XP table runs to 999; Chapter 2 Season 2's gold styles come at levels 100 to 300): capping it at 100 and zeroing
+// the XP there made every match's XP vanish once a player reached 100.
+export const levelCap=season=>season>=11?999:100;
+// Chapter 2 profiles: the tier is the season level up to 100 (an older build could leave it ahead). True when changed.
 export function syncChapter2Tier(athena){
   const s=athena?.stats?.attributes;if(!s||activeSeason(athena)<11)return false;
-  const level=Math.max(1,Math.min(100,Number(s.level)||1)),xp=level>=100?0:Math.max(0,Number(s.xp)||0);
-  if(s.book_level===level&&s.book_xp===xp)return false;
-  s.book_level=level;s.book_xp=xp;return true;
+  const level=Math.max(1,Math.min(levelCap(11),Number(s.level)||1)),tier=Math.min(100,level),xp=level>=100?0:Math.max(0,Number(s.xp)||0);
+  if(s.book_level===tier&&s.book_xp===xp)return false;
+  s.book_level=tier;s.book_xp=xp;return true;
 }
 // Every Battle Pass cosmetic of a tier the player has reached that is not in their locker (free track, and the paid
 // track when the pass is owned). The reward trackers can be ahead of what was actually granted (tiers bought or
@@ -56,11 +60,12 @@ export function applyProgression(profiles, amount=0) {
   const key='tilted_season'+season+'_';
   // The Battle Pass is bought in the game (V-Bucks), never handed out by playing.
   s.season_num=season;
-  s.level=Math.max(season===2?0:1,Math.min(100,Number(s.level)||0));
+  const top=levelCap(season);
+  s.level=Math.max(season===2?0:1,Math.min(top,Number(s.level)||0));
   s.xp=Math.max(0,Number(s.xp)||0)+amount;
   s.book_level=Math.max(1,Math.min(cap,Number(s.book_level)||1));
   s.book_xp=Math.max(0,Number(s.book_xp)||0);
-  while(s.level<100) {
+  while(s.level<top) {
     const cost=xp.find(row=>row.Level===Math.max(1,s.level))?.XpToNextLevel;
     if(!Number.isFinite(cost)||cost<=0)throw new Error('Missing season level cost');
     if(s.xp<cost)break;
@@ -81,7 +86,7 @@ export function applyProgression(profiles, amount=0) {
   while(s.book_xp>=10 && s.book_level<cap){s.book_xp-=10;s.book_level++;}
   if(s.book_level===cap)s.book_xp=0;
   }
-  if(s.level===100)s.xp=0;
+  if(s.level>=top)s.xp=0;
   s[key+'xp_total']=(s[key+'xp_total']||0)+amount;
   a.items??={};c.items??={};
   // Launcher Reset season (syndicateSeasonReset.js): removed items stay out, and V-Bucks a tier already paid

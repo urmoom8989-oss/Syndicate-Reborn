@@ -317,7 +317,23 @@ function condition(text, stat) {
   }
   return result ?? true;
 }
+// Eating a foraged item (apple, mushroom, coconut, ...) reaches the backend as the quest event the game sends for it
+// (type 26, source Athena.Quests.ConsumeForaged), never as the type-31 consume event carrying the item's Item.Foraged
+// tag. Chapter 2 Season 3's Build-A-Brella challenge ("consume foraged items") counts the latter, so it never moved.
+const lower = tag => String(tag || '').toLowerCase();
+function consumedForaged(row, stat) {
+  if (Number(row.type) !== 31 || Number(stat.t) !== 26 || !has(stat.st, 'athena.quests.consumeforaged')) return false;
+  const inline = row.inline || [];
+  if (!inline.some(c => c.kind === 0 && c.require && lower(c.tag) === 'item.foraged')) return false;
+  for (const check of inline) {
+    if (check.kind === 0) continue; // the item's own tags are not on this event
+    const present = has(check.kind === 1 ? stat.st : stat.ct, lower(check.tag));
+    if (check.require ? !present : present) return false;
+  }
+  return true;
+}
 function statMatches(row, stat, season) {
+  if (consumedForaged(row, stat)) return condition(row.cond, stat);
   if (Number(row.type) !== Number(stat.t)) return false;
   if (row.inline?.length || row.target === undefined) {
     for (const check of row.inline || []) {

@@ -433,7 +433,7 @@ router.post('/launcher/level',safe(async(req,res)=>{
  const want=Number(req.body?.season);
  const season=[2,3,4,5,6,7,8,9,10,11,12,13].includes(want)?want:active;
  const src=season===active?a:(a.tilted_season_states?.[String(season)]?.attributes||{});
- const level=Math.max(1,Math.min(100,Math.floor(Number(src.level)||1)));
+ const level=Math.max(1,Math.min(season>=11?999:100,Math.floor(Number(src.level)||1)));
  const xp=Math.max(0,Math.floor(Number(src.xp)||0));
  let xpToNext=0;
  try{const table=JSON.parse(readFileSync(new URL('../local/Battlepass/Data/Season'+season+'/SeasonXP.json',import.meta.url)));xpToNext=Math.max(0,Math.floor(Number(table.find(r=>r.Level===level)?.XpToNextLevel)||0));}catch{}

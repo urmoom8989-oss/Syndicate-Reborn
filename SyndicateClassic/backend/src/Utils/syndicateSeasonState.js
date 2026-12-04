@@ -85,7 +85,7 @@ export function unlockSeasonPass(p,season){
  if(markPassBought(p,season,'launcher complete pass',0))changed=true;
  // Chapter 2's Battle Pass tier is its season level, so raise the level too. Chapter 1
  // keeps its real season level and only gets the tier.
- if(season>=11){set('level',100);set('xp',0);}
+ if(season>=11&&(Number(a.level)||0)<100){set('level',100);set('xp',0);}
  if((Number(a.book_level)||0)<cap){set('book_level',cap);set('book_xp',0);}
  for(const track of ['free','paid'])if((Number(a[key+track+'_reward_tier'])||0)<cap)set(key+track+'_reward_tier',cap);
  if(season===4&&(Number(a.tilted_season4_reward_tier)||0)<cap)set('tilted_season4_reward_tier',cap);
@@ -98,7 +98,9 @@ export function unlockSeasonPass(p,season){
 export function holdSeasonMax(p,season){
  const a=p.stats.attributes,cap=season===2?70:100,key='tilted_season'+season+'_';let changed=false;
  const set=(k,v)=>{if(a[k]!==v){a[k]=v;changed=true;}};
- set('level',100);set('xp',0);set('book_level',cap);set('book_xp',0);set('book_purchased',passBought(p,season));
+ // Chapter 2 levels go past 100 (levelCap): a higher level is kept, never pulled back to 100.
+ if(season<11||(Number(a.level)||0)<100){set('level',100);set('xp',0);}
+ set('book_level',cap);set('book_xp',0);set('book_purchased',passBought(p,season));
  for(const track of ['free','paid'])set(key+track+'_reward_tier',cap);
  if(season===4)set('tilted_season4_reward_tier',cap);
  return changed;
